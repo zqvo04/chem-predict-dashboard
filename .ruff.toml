@@ -1,0 +1,23 @@
+# Lint config. Build-side only: ruff is in requirements-dev.txt, never in the
+# deployed image (the 512 MB ceiling is load-bearing — README "Deploying").
+#
+# The point of this file is the class of bug STATE.md section 1a recorded: two
+# renames (`negatives.jak_positive_smiles`, `src.data.jak`) sat broken while 176
+# tests passed, because the tests monkeypatch the very symbols that broke. F
+# (pyflakes) catches undefined and unused names without executing anything, which
+# is the one check that does not depend on a test reaching the line.
+#
+# Narrow on purpose:
+#   F   pyflakes — undefined names, unused imports, broken f-strings
+#   E4  import placement (the scripts' sys.path prelude already carries `noqa: E402`)
+#   E9  syntax / IO errors
+# Deliberately NOT selected:
+#   E5  line length — 100 lines in the repo exceed 99 chars and reflowing them is
+#       not a correctness change (CLAUDE.md section 3: match existing style)
+#   E7  statement style — flags deliberate compact idioms (semicolons in the figure
+#       scripts, one-line lambdas in the CLI printers)
+#   I   import sorting — would rewrite import blocks across 37 files for no defect
+# Widening the set is a decision to make once, with the diff it implies, not a
+# default to drift into.
+[lint]
+select = ["F", "E4", "E9"]

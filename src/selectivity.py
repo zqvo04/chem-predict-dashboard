@@ -29,7 +29,6 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error
 
 from .data import panel_data
 from .panels import DEFAULT_PANEL, PanelSpec, get_panel

@@ -332,13 +332,13 @@ def _main() -> None:
 
     g = evaluate_gap_coverage(panel)
     mean = lambda v: float(np.mean(v)) if len(v) else float("nan")
-    print(f"\nGap interval — summed half-widths (old) vs directly calibrated (new):")
+    print("\nGap interval — summed half-widths (old) vs directly calibrated (new):")
     print(f"  {'':22} {'marginal':>10} {'width':>8} {'crosses 0':>11}")
     for tag, label in (("old", "summed (old)"), ("flat", "flat calibrated"),
                        ("new", "calibrated (new)")):
         print(f"  {label:22} {mean(g[f'marginal_{tag}']):10.3f} "
               f"{mean(g[f'width_{tag}']):8.2f} {mean(g[f'crosses_zero_{tag}']):10.0%}")
-    print(f"\n  coverage by nearest-neighbour similarity to training:")
+    print("\n  coverage by nearest-neighbour similarity to training:")
     print(f"  {'bucket':22} {'old':>10} {'flat':>10} {'new':>10}")
     for b in SIM_BUCKETS:
         print(f"  [{b[0]:.2f}, {b[1]:.2f})".ljust(24)

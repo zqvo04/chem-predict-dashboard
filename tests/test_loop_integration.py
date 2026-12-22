@@ -12,7 +12,6 @@ from rdkit import Chem
 
 from src import deep_dive, funnel
 from src.data import panel_data
-from src.models import isoform_regressor as ir
 
 # ~25 scaffolds x 3 substituent variants -> enough for the nested scaffold splits.
 _SCAFFOLDS = [

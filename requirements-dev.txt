@@ -4,3 +4,4 @@
 -r requirements.txt
 
 duckdb==1.5.5        # the evidence store (src/data/db.py); build-side, not served
+ruff==0.16.9         # lint (.ruff.toml); catches renames the tests monkeypatch past

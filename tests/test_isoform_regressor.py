@@ -6,7 +6,6 @@ paths; the real 5-seed metrics live in VALIDATION.md.
 import dataclasses
 
 import numpy as np
-import pytest
 
 from src.models import isoform_regressor as ir
 from src.panels import JAK

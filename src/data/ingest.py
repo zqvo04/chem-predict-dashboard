@@ -22,7 +22,6 @@ import json
 import sys
 from datetime import datetime, timezone
 
-import numpy as np
 import pandas as pd
 from rdkit import Chem, RDLogger
 from rdkit.Chem import Descriptors, Lipinski, QED

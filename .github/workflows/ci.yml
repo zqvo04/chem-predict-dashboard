@@ -27,6 +27,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      - name: Lint
+        # Rule set and the reasons for its narrowness are in .ruff.toml. It runs
+        # before the tests because it needs no data and finishes in under a second:
+        # an undefined name is reported immediately rather than after a 5-minute
+        # suite that monkeypatches past it (STATE.md section 1a).
+        run: ruff check .
+
       - name: Run tests
         # Unit tests run offline; the live ChEMBL/PubChem smoke tests self-skip
         # when the network is unavailable, so CI stays green without secrets.
