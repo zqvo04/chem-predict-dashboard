@@ -17,5 +17,19 @@
   "enabledPlugins": {
     "caveman@caveman": true,
     "ponytail@ponytail": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/asset_freeze.py\"",
+            "statusMessage": "Checking G0/G6 asset freeze"
+          }
+        ]
+      }
+    ]
   }
 }
