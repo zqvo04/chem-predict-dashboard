@@ -19,9 +19,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y $(grep -vE '^\s*#|^\s*$' packages.txt)
 
       - name: Install dependencies
+        # requirements-dev.txt, not requirements.txt: tests/test_db.py skips the
+        # whole evidence store (schema, idempotent ingest, views) when duckdb is
+        # absent, and duckdb is build-side only. The deployed image still installs
+        # requirements.txt alone (Dockerfile) — the 512 MB ceiling is unchanged.
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Run tests
         # Unit tests run offline; the live ChEMBL/PubChem smoke tests self-skip
