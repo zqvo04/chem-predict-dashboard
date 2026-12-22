@@ -1,5 +1,4 @@
 """Phase 4 tests: composite scoring helpers and the full screen."""
-import numpy as np
 import pytest
 
 from src import pipeline

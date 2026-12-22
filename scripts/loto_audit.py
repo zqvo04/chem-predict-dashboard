@@ -52,7 +52,7 @@ def _score(y_true: np.ndarray, y_pred: np.ndarray) -> tuple[float, float]:
 def _fit_predict(train: pd.DataFrame, query_smiles: list[str]) -> np.ndarray:
     """Train on (smi, pchembl) and predict the query; NaN where a SMILES fails."""
     Xtr, mtr = morgan_matrix(train["smi"].tolist())
-    model = ir._fit(Xtr, train["pchembl"].to_numpy()[mtr])
+    model = ir.fit_regressor(Xtr, train["pchembl"].to_numpy()[mtr])
     Xq, mq = morgan_matrix(query_smiles)
     out = np.full(len(query_smiles), np.nan)
     out[mq] = model.predict(Xq)

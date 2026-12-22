@@ -87,7 +87,7 @@ def regression_axis() -> None:
         ("Spearman", lambda m, Xt, yt: float(spearmanr(yt, m.predict(Xt)).statistic)),
         ("MAE", lambda m, Xt, yt: float(mean_absolute_error(yt, m.predict(Xt)))),
     ):
-        n_train, values = _curve(X, y, kept, ir._fit, score)
+        n_train, values = _curve(X, y, kept, ir.fit_regressor, score)
         _report(f"REGRESSION — {iso} pchembl", n_train, values, metric)
 
 

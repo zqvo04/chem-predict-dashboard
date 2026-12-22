@@ -601,14 +601,14 @@ def render_single(query: str) -> None:
                 f"gate-clearing molecules"
                 + (" — a small reference set, so read the percentile as coarse."
                    if n_ref < 100 else ".") +
-                f" Selectivity ranking was validated separately (Spearman 0.80 vs "
-                f"measured gaps, 4.5× enrichment) — but on **pooled assay types**. "
-                f"On ATP-independent Ki/Kd measurements alone it falls to 0.33, "
-                f"against 0.66 for a same-size control, so part of that ranking is "
-                f"assay conditions rather than selectivity.")
+                " Selectivity ranking was validated separately (Spearman 0.80 vs "
+                "measured gaps, 4.5× enrichment) — but on **pooled assay types**. "
+                "On ATP-independent Ki/Kd measurements alone it falls to 0.33, "
+                "against 0.66 for a same-size control, so part of that ranking is "
+                "assay conditions rather than selectivity.")
         else:
-            st.success(f"The interval excludes zero — the predicted direction of "
-                       f"selectivity is supported at 90 % confidence.")
+            st.success("The interval excludes zero — the predicted direction of "
+                       "selectivity is supported at 90 % confidence.")
 
         st.markdown("**Per-isoform prediction — confidence matrix**")
         st.caption("Tanimoto NN shaded by nearest-neighbour similarity to the training "

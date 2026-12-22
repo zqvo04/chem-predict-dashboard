@@ -115,7 +115,7 @@ def potency_scaffold() -> None:
     kept = [s for s, k in zip(smiles, mask) if k]
 
     tr, te = scaffold_split(kept, 0.2, seed=0)
-    pred = ir._fit(X[tr], y[tr]).predict(X[te])
+    pred = ir.fit_regressor(X[tr], y[tr]).predict(X[te])
     nn = nn_predict([kept[i] for i in te], [kept[i] for i in tr], y[tr])
     ok = ~np.isnan(nn)
     print(f"\nPOTENCY axis ({iso}), scaffold split seed 0 (train {len(tr)}, test {len(te)})")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """N14: what `early_stopping='auto'` actually does, per isoform (STATE.md section 4).
 
-`_fit` never passes `early_stopping`, so scikit-learn's 'auto' applies: on for
+`fit_regressor` never passes `early_stopping`, so scikit-learn's 'auto' applies: on for
 n_samples > 10_000, off below. STATE.md section 4 recorded that the JAK isoform
 sizes straddle that threshold and called the consequence "regularisation may
 differ per isoform". This audit measures it instead of assuming, and reports two
