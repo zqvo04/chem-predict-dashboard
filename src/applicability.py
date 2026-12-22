@@ -32,8 +32,8 @@ from rdkit.Chem import rdFingerprintGenerator
 from .data import panel_data
 from .panels import DEFAULT_PANEL, PanelSpec, get_panel
 from .models.features import morgan_matrix
+from .models.isoform_regressor import fit_regressor
 from .models.scaffold_split import scaffold_split
-from .conformal import _fit
 
 SEEDS = (0, 1, 2, 3, 4)
 TANIMOTO_IN_DOMAIN = 0.30       # nearest-neighbour similarity below this = out-of-domain
@@ -193,7 +193,7 @@ def evaluate_ad(panel: PanelSpec, isoform: str, seeds: tuple[int, ...] = SEEDS,
     err_in, err_out, frac_out = [], [], []
     for seed in seeds:
         tr, te = scaffold_split(kept, test_frac=0.2, seed=seed)
-        model = _fit(X[tr], y[tr])
+        model = fit_regressor(X[tr], y[tr])
         err = np.abs(y[te] - model.predict(X[te]))
         flags = in_domain([kept[i] for i in te], [kept[i] for i in tr])
         dom = flags["in_domain"]

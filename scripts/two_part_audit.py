@@ -37,7 +37,7 @@ from src.data.negatives import build_negatives, positive_smiles       # noqa: E4
 from src.models.binder_gate import (at_matched_recall, build_gate,    # noqa: E402
                                     proba_aligned, youden_threshold)
 from src.models.features import morgan_matrix                         # noqa: E402
-from src.models.isoform_regressor import _fit                         # noqa: E402
+from src.models.isoform_regressor import fit_regressor                         # noqa: E402
 from src.models.two_part import (CENSORED_FLOOR, FLOOR_SENSITIVITY,   # noqa: E402
                                  TwoPart)
 from src.panels import DEFAULT_PANEL                                  # noqa: E402
@@ -51,7 +51,7 @@ RECALLS = (0.99, 0.95, 0.90)
 def refit(panel, year) -> tuple[dict, object, float]:
     """컷 이전 데이터로 재적합한 (아이소폼별 회귀기, 게이트).
 
-    `_fit`을 직접 쓰는 이유는 `train_and_cache`가 아무도 읽지 않는 5시드 평가를 덤으로
+    `fit_regressor`를 직접 쓰는 이유는 `train_and_cache`가 아무도 읽지 않는 5시드 평가를 덤으로
     돌기 때문이다 — 아이소폼마다 다섯 번의 추가 적합.
     """
     regressors = {}
@@ -59,7 +59,7 @@ def refit(panel, year) -> tuple[dict, object, float]:
         data = panel_data.build_isoform_dataset(panel, iso)
         pre = data[data["smi"].map(year).fillna(9999) <= CUT]
         X, mask = morgan_matrix(pre["smi"].tolist())
-        regressors[iso] = _fit(X, pre["pchembl"].to_numpy()[mask])
+        regressors[iso] = fit_regressor(X, pre["pchembl"].to_numpy()[mask])
         print(f"  {iso}: regressor refit on {int(mask.sum())} pre-{CUT} molecules")
 
     positives = sorted(s for s in positive_smiles(panel) if year.get(s, 9999) <= CUT)

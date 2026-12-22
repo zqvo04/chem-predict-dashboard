@@ -20,10 +20,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.applicability import (SEEDS, TANIMOTO_IN_DOMAIN,  # noqa: E402
-                               _fit, in_domain)
+                               in_domain)
 from src.data import panel_data                      # noqa: E402
 from src.panels import DEFAULT_PANEL                 # noqa: E402
 from src.models.features import morgan_matrix        # noqa: E402
+from src.models.isoform_regressor import fit_regressor  # noqa: E402
 from src.models.scaffold_split import scaffold_split  # noqa: E402
 
 FIG = Path(__file__).resolve().parents[1] / "figures" / "applicability_error.png"
@@ -40,7 +41,7 @@ def main() -> None:
         kept = [s for s, k in zip(smiles, mask) if k]
         for seed in SEEDS:
             tr, te = scaffold_split(kept, test_frac=0.2, seed=seed)
-            model = _fit(X[tr], y[tr])
+            model = fit_regressor(X[tr], y[tr])
             errs.append(np.abs(y[te] - model.predict(X[te])))
             flags = in_domain([kept[i] for i in te], [kept[i] for i in tr])
             sims.append(flags["nn_sim"])

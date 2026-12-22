@@ -27,7 +27,7 @@ from . import labels
 from .applicability import ADReference, build_reference, in_domain
 from .data import panel_data
 from .models.features import morgan_matrix
-from .models.isoform_regressor import _fit
+from .models.isoform_regressor import fit_regressor
 from .oracle import TimeSplitOracle
 from .panels import PanelSpec
 from .selectivity import SELECTIVE_GAP
@@ -65,13 +65,13 @@ def build_context(panel: PanelSpec) -> Context:
 
     models, ids = {}, {}
     for iso in panel.isoforms:
-        # `_fit` rather than `train_and_cache`: the latter also runs a five-seed
+        # `fit_regressor` rather than `train_and_cache`: the latter also runs a five-seed
         # scaffold-split evaluation whose metrics nothing here reads, which is five
         # extra fits per isoform on ~8k molecules.
         data = panel_data.build_isoform_dataset(panel, iso)
         pre = data[data["smi"].isin(train_smiles)]
         X, mask = morgan_matrix(pre["smi"].tolist())
-        models[iso] = _fit(X, pre["pchembl"].to_numpy()[mask])
+        models[iso] = fit_regressor(X, pre["pchembl"].to_numpy()[mask])
         ids[iso] = model_id(panel.chembl_ids[iso], models[iso])
 
     return Context(models=models,

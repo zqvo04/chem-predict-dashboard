@@ -27,6 +27,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from .data import panel_data
 from .panels import DEFAULT_PANEL, PanelSpec, get_panel
 from .models.features import morgan_matrix
+from .models.isoform_regressor import fit_regressor
 from .models.scaffold_split import scaffold_split
 
 SEEDS = (0, 1, 2, 3, 4)
@@ -130,7 +131,7 @@ def calibrate_gap(panel: PanelSpec = DEFAULT_PANEL, alpha: float = DEFAULT_ALPHA
     ptr_rel, cal_rel = scaffold_split([kept[i] for i in trpool], test_frac=0.25, seed=seed)
     ptr, cal = trpool[ptr_rel], trpool[cal_rel]
 
-    models = {i: _fit(X[ptr], meas[i][ptr]) for i in panel.isoforms}
+    models = {i: fit_regressor(X[ptr], meas[i][ptr]) for i in panel.isoforms}
     train_smi = [kept[i] for i in ptr]
     fit_idx, quant_idx = cal[::2], cal[1::2]
 
@@ -178,11 +179,6 @@ def gap_halfwidth(nn_sim, panel: PanelSpec = DEFAULT_PANEL, alpha: float = DEFAU
     return cal["q"] * sigma_at(nn_sim, cal["sigma"])
 
 
-def _fit(X: np.ndarray, y: np.ndarray) -> HistGradientBoostingRegressor:
-    return HistGradientBoostingRegressor(max_iter=400, learning_rate=0.08,
-                                         random_state=0).fit(X, y)
-
-
 def _seed_errors(panel: PanelSpec, isoform: str, seed: int, use_cache: bool = True
                  ) -> tuple[np.ndarray, np.ndarray]:
     """One seed's (test |residuals|, calibration |residuals|) with disjoint scaffolds."""
@@ -196,7 +192,7 @@ def _seed_errors(panel: PanelSpec, isoform: str, seed: int, use_cache: bool = Tr
     ptr_rel, cal_rel = scaffold_split([kept[i] for i in trpool], test_frac=0.25, seed=seed)
     ptr, cal = trpool[ptr_rel], trpool[cal_rel]
 
-    model = _fit(X[ptr], y[ptr])
+    model = fit_regressor(X[ptr], y[ptr])
     cal_res = np.abs(y[cal] - model.predict(X[cal]))
     test_err = np.abs(y[test] - model.predict(X[test]))
     return test_err, cal_res
@@ -291,7 +287,7 @@ def evaluate_gap_coverage(panel: PanelSpec = DEFAULT_PANEL, alpha: float = DEFAU
         trpool, test = scaffold_split(kept, test_frac=0.2, seed=seed)
         ptr_rel, cal_rel = scaffold_split([kept[i] for i in trpool], test_frac=0.25, seed=seed)
         ptr, cal = trpool[ptr_rel], trpool[cal_rel]
-        models = {i: _fit(X[ptr], meas[i][ptr]) for i in panel.isoforms}
+        models = {i: fit_regressor(X[ptr], meas[i][ptr]) for i in panel.isoforms}
         train_smi = [kept[i] for i in ptr]
 
         g_te = _gap_predict(models, X[test], panel)

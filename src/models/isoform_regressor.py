@@ -63,7 +63,29 @@ class IsoformModel:
         return out
 
 
-def _fit(X: np.ndarray, y: np.ndarray) -> HistGradientBoostingRegressor:
+def fit_regressor(X: np.ndarray, y: np.ndarray) -> HistGradientBoostingRegressor:
+    """Fit the pchembl regressor. **The one definition of these hyperparameters.**
+
+    Public, and lives here, because five other call paths need the identical
+    estimator and used to carry their own copy of this line: the selectivity gap,
+    the conformal calibration, the applicability-domain figure, the loop's frozen
+    context and six audit scripts. Three copies of `(max_iter=400,
+    learning_rate=0.08, random_state=0)` is three chances for a tuning change to
+    land in two of them, and every VALIDATION.md regression, gap, coverage and
+    falsification number was measured through these exact values (G0, G8).
+
+    They are deliberately untuned: ROADMAP section 8 fixes the tuning protocol in
+    advance and opens it after A2, so when it opens it must move one line, not
+    hunt for four. `early_stopping` is left at scikit-learn's 'auto', which turns
+    on above 10 000 samples and therefore behaves differently per isoform
+    (STATE.md section 4a); that is a known inconsistency scheduled with the next
+    retrain, not an oversight here.
+
+    Not shared with the binder gate (a classifier, and it passes balanced sample
+    weights) or the ESOL/Tox21 property models, which happen to carry the same
+    three numbers for a different problem. Merging those would couple a later
+    tuning of the pchembl axis to models nothing here measures.
+    """
     model = HistGradientBoostingRegressor(max_iter=400, learning_rate=0.08, random_state=0)
     model.fit(X, y)
     return model
@@ -71,7 +93,7 @@ def _fit(X: np.ndarray, y: np.ndarray) -> HistGradientBoostingRegressor:
 
 def _eval_one_seed(X: np.ndarray, y: np.ndarray, smiles: list[str], seed: int) -> dict:
     train_idx, test_idx = scaffold_split(smiles, test_frac=0.2, seed=seed)
-    pred = _fit(X[train_idx], y[train_idx]).predict(X[test_idx])
+    pred = fit_regressor(X[train_idx], y[train_idx]).predict(X[test_idx])
     yt = y[test_idx]
     return {
         "mae": mean_absolute_error(yt, pred),
@@ -149,7 +171,7 @@ def train_and_cache(panel: PanelSpec, name: str, use_cache: bool = True,
         data = panel_data.build_isoform_dataset(panel, name, use_cache=use_cache)
     X, mask = morgan_matrix(data["smi"].tolist())
     y = data["pchembl"].to_numpy()[mask]
-    bundle = IsoformModel(isoform=name, model=_fit(X, y), metrics=metrics)
+    bundle = IsoformModel(isoform=name, model=fit_regressor(X, y), metrics=metrics)
     if not injected:
         # retrains land in the runtime cache, never on top of a committed asset
         _save(bundle, panel.model_cache / f"{name}_reg.pkl")

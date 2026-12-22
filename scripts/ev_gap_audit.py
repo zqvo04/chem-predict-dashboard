@@ -26,7 +26,7 @@ from src.data import panel_data                                       # noqa: E4
 from src.data.negatives import build_negatives, positive_smiles       # noqa: E402
 from src.models.binder_gate import build_gate, proba_aligned          # noqa: E402
 from src.models.features import morgan_matrix                         # noqa: E402
-from src.models.isoform_regressor import _fit                         # noqa: E402
+from src.models.isoform_regressor import fit_regressor                         # noqa: E402
 from src.panels import DEFAULT_PANEL                                  # noqa: E402
 from src.selectivity import SELECTIVE_GAP, _enrichment                # noqa: E402
 
@@ -47,7 +47,7 @@ def main() -> None:
         data = panel_data.build_isoform_dataset(panel, iso)
         pre = data[data["smi"].map(year).fillna(9999) <= CUT]
         X, mask = morgan_matrix(pre["smi"].tolist())
-        regressors[iso] = _fit(X, pre["pchembl"].to_numpy()[mask])
+        regressors[iso] = fit_regressor(X, pre["pchembl"].to_numpy()[mask])
         print(f"  {iso}: regressor refit on {int(mask.sum())} pre-{CUT} molecules")
 
     positives = sorted(s for s in positive_smiles(panel) if year.get(s, 9999) <= CUT)

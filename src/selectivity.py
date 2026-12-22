@@ -28,11 +28,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
-from sklearn.ensemble import HistGradientBoostingRegressor
 
 from .data import panel_data
 from .panels import DEFAULT_PANEL, PanelSpec, get_panel
 from .models.features import morgan_matrix
+from .models.isoform_regressor import fit_regressor
 from .models.scaffold_split import scaffold_split
 
 # The JAK panel remains the default everywhere, so these keep their meaning as
@@ -49,11 +49,6 @@ def selectivity_gap(preds: pd.DataFrame, target: str = TARGET,
                     offs: tuple[str, ...] = OFFS) -> np.ndarray:
     """S = pred(target) - max_off pred(off), from a frame of per-isoform predictions."""
     return preds[target].to_numpy() - preds[list(offs)].max(axis=1).to_numpy()
-
-
-def _fit(X: np.ndarray, y: np.ndarray) -> HistGradientBoostingRegressor:
-    return HistGradientBoostingRegressor(max_iter=400, learning_rate=0.08,
-                                         random_state=0).fit(X, y)
 
 
 @dataclass
@@ -91,11 +86,11 @@ def evaluate_split(X: np.ndarray, cross: pd.DataFrame, measured_gap: np.ndarray,
     identical metric and stay comparable.
     """
     # difference-of-regressors: one regressor per isoform on the train split
-    pred_te = {iso: _fit(X[tr], cross[iso].to_numpy()[tr]).predict(X[te])
+    pred_te = {iso: fit_regressor(X[tr], cross[iso].to_numpy()[tr]).predict(X[te])
                for iso in [target, *offs]}
     pred_gap = pred_te[target] - np.maximum.reduce([pred_te[o] for o in offs])
     # direct gap regressor
-    direct_gap = _fit(X[tr], measured_gap[tr]).predict(X[te])
+    direct_gap = fit_regressor(X[tr], measured_gap[tr]).predict(X[te])
 
     gap_te = measured_gap[te]
     return (float(spearmanr(gap_te, pred_gap).statistic),
