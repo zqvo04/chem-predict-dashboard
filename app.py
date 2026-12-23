@@ -282,8 +282,87 @@ def mol_grid(df: pd.DataFrame, value_col: str, value_label: str,
 # Cached compute
 # --------------------------------------------------------------------------- #
 @st.cache_data(show_spinner=False)
-def run_funnel(panel_name: str):
-    """Screen the wide library down one panel's selectivity funnel (cached).
+def read_upload(raw: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(accepted, rejected) rows of an uploaded molecule list — see `src.upload`."""
+    from src.upload import parse_list
+
+    return parse_list(raw.decode("utf-8", errors="replace"))
+
+
+@st.cache_data(show_spinner=False)
+def already_measured(panel_name: str, smiles: tuple[str, ...]) -> pd.DataFrame:
+    """Uploaded molecules this panel has measured values for (so: recall, not prediction)."""
+    from src.panels import get_panel
+    from src.upload import measured_overlap
+
+    return measured_overlap(get_panel(panel_name), smiles)
+
+
+def upload_report(panel_name: str, accepted: pd.DataFrame,
+                  rejected: pd.DataFrame) -> tuple[str, ...]:
+    """Say what the uploaded file contains before any of it is screened.
+
+    Returns the molecules that will actually be screened. Everything the screen will
+    not see — an unreadable line, a duplicate, anything past the cap — is counted and
+    shown here, because a list silently shortened is a different experiment from the
+    one the user uploaded.
+    """
+    from src.panels import get_panel
+    from src.upload import MAX_UPLOAD
+
+    molecules = tuple(accepted["smi"].head(MAX_UPLOAD))
+    stat_row([
+        ("Uploaded", f"{len(accepted) + len(rejected)}", "non-empty lines in the file"),
+        ("To screen", f"{len(molecules)}", "distinct structures the funnel will see"),
+        ("Not screened", f"{len(accepted) + len(rejected) - len(molecules)}",
+         "unreadable, duplicate, or past the cap"),
+    ], accent_first=True)
+
+    if len(accepted) > MAX_UPLOAD:
+        st.warning(
+            f"**{len(accepted)} molecules is over the {MAX_UPLOAD} cap**, so the first "
+            f"{MAX_UPLOAD} lines of the file are screened and the rest are left out. "
+            "That cut is file order — nothing has been scored yet, so there is no "
+            "ranking to take a top slice of. Split the file if the tail matters.")
+
+    if not rejected.empty:
+        st.warning(f"**{len(rejected)} line(s) will not be screened.** Each one, with "
+                   "the reason:")
+        st.dataframe(rejected, width="stretch", hide_index=True,
+                     column_config={"line": st.column_config.NumberColumn("line", width="small"),
+                                    "text": st.column_config.TextColumn("line content", width="large"),
+                                    "why": st.column_config.TextColumn("why", width="large")})
+
+    panel = get_panel(panel_name)
+    measured = already_measured(panel_name, molecules)
+    if measured.empty:
+        note(f"<strong>None of these {len(molecules)} molecules has a measured "
+             f"{panel.name.upper()} value in this panel's training data</strong>, so "
+             "every score below is a prediction rather than a recital.")
+    else:
+        st.warning(
+            f"**{len(measured)} of your {len(molecules)} molecules are already measured "
+            f"on this panel** and were part of what these models were fitted on. For "
+            f"those, the measured values below are the answer — the screen's score for "
+            f"them is recall, not prediction. (Match is exact structure after "
+            f"standardisation, so it is a floor: a salt form in the training file "
+            f"would not match here.)")
+        st.dataframe(measured, width="stretch", hide_index=True,
+                     column_config={"smi": st.column_config.TextColumn("SMILES", width="large"),
+                                    "gap": st.column_config.NumberColumn(
+                                        "measured gap S", format="%+.2f",
+                                        help="Measured, not predicted — blank unless "
+                                             "every isoform has a value")})
+    return molecules
+
+
+@st.cache_data(show_spinner=False)
+def run_funnel(panel_name: str, molecules: tuple[str, ...] | None = None):
+    """Screen a library down one panel's selectivity funnel (cached).
+
+    `molecules` is the user's own list when they uploaded one, and None for the
+    committed wide library. Either way it is the same `screen_library` call — the
+    upload is a different library, not a different pipeline.
 
     The status container is created *inside* the cached function on purpose: a
     cached function may only drive Streamlit elements it owns, so that its
@@ -298,9 +377,11 @@ def run_funnel(panel_name: str):
     from src.panels import get_panel
 
     panel = get_panel(panel_name)
-    status = st.status("Screening the wide library…", expanded=True)
+    library = None if molecules is None else pd.DataFrame({"smi": list(molecules)})
+    status = st.status("Screening the wide library…" if library is None
+                       else f"Screening your {len(library)} molecules…", expanded=True)
     try:
-        shortlist = screen_library(panel, on_step=status.write)
+        shortlist = screen_library(panel, library=library, on_step=status.write)
     except Exception:
         status.update(label="Screening failed", state="error")
         raise
@@ -443,25 +524,50 @@ def render_funnel(panel_name: str = "jak") -> None:
     )
     tier_badge(campaign)
 
-    started_key = f"funnel_started_{panel_name}"
-    _, cost_line = funnel_cache_state()
-    if not st.session_state.get(started_key):
-        note(f"<strong>Before you start.</strong> {cost_line}")
-        if st.button("Run the funnel", type="primary", key=f"start_funnel_{panel_name}"):
-            st.session_state[started_key] = True
+    # The default entrance is the user's own molecules; the committed wide library is
+    # what they get when they bring nothing. Both go into the same `screen_library`
+    # call, so an upload is a different library and not a second code path.
+    uploaded = st.file_uploader(
+        "Screen your own molecules — one SMILES per line, an optional id after it",
+        type=["smi", "txt", "csv", "tsv"], key=f"upload_{panel_name}",
+        help="Leave this empty to screen the committed wide library instead.")
+
+    started_key = f"funnel_selection_{panel_name}"
+    selection: tuple[str, ...] | str = "library"
+    if uploaded is not None:
+        accepted, rejected = read_upload(uploaded.getvalue())
+        if accepted.empty:
+            st.error("No readable structure in that file — nothing to screen.")
+            if not rejected.empty:
+                st.dataframe(rejected, width="stretch", hide_index=True)
+            return
+        selection = upload_report(panel_name, accepted, rejected)
+
+    if st.session_state.get(started_key) != selection:
+        if selection == "library":
+            _, cost_line = funnel_cache_state()
+            note(f"<strong>Before you start.</strong> {cost_line}")
+            label = "Run the funnel"
+        else:
+            label = f"Screen these {len(selection)} molecules"
+        if st.button(label, type="primary", key=f"start_funnel_{panel_name}"):
+            st.session_state[started_key] = selection
             st.rerun()
         return
 
     try:
-        sl = run_funnel(panel_name)
+        sl = run_funnel(panel_name, None if selection == "library" else selection)
     except Exception as err:                      # surface, don't swallow
         st.error(f"{type(err).__name__}: {err}")
-        st.session_state[started_key] = False
+        st.session_state[started_key] = None
         return
 
     if sl.empty:
-        st.warning(f"No molecule in the library cleared the potency floor "
-                   f"(predicted {TARGET} pChEMBL ≥ {POTENCY_FLOOR}). Nothing to rank.")
+        st.warning(f"Nothing to rank: no molecule in "
+                   f"{'the library' if selection == 'library' else 'your list'} came "
+                   f"through the funnel. The run log above says which stage it ended "
+                   f"at — the drug-likeness filter, the binder gate, or the potency "
+                   f"floor (predicted {TARGET} pChEMBL ≥ {POTENCY_FLOOR}).")
         return
 
     n_dom = int(sl["in_domain"].sum())
@@ -880,8 +986,8 @@ with st.sidebar:
         st.markdown("### Funnel")
         _, cost_line = funnel_cache_state()
         st.caption(cost_line)
-        if st.session_state.get("funnel_started") and st.button("Reset run"):
-            st.session_state["funnel_started"] = False
+        if st.session_state.get("funnel_selection_jak") and st.button("Reset run"):
+            st.session_state["funnel_selection_jak"] = None
             run_funnel.clear()
             st.rerun()
 
