@@ -113,15 +113,32 @@ def resolve(symbols: list[str], candidates: int = 4) -> dict[str, str]:
     return out
 
 
-def _activities(ids: dict[str, str]) -> pd.DataFrame:
-    frames = []
+def _activities(ids: dict[str, str]) -> tuple[pd.DataFrame, list[str]]:
+    """Fetch every member, reporting which ones failed rather than dropping them.
+
+    A single read timeout used to abort the whole catalogue and lose the families
+    already fetched. Worse than the lost time: a member that silently returned
+    nothing would make the intersection read 0 and look like a finding, which is the
+    same failure mode as the AURKA resolution bug. So a failed member is *named* and
+    its family is reported as incomplete, never counted.
+
+    Completed members stay in `data/cache/`, so a re-run resumes without re-fetching.
+    """
+    frames, failed = [], []
     for symbol, chembl_id in ids.items():
-        df = fetch_activities_evidence(chembl_id)
+        try:
+            df = fetch_activities_evidence(chembl_id)
+        except Exception as exc:                                  # noqa: BLE001
+            print(f"    ! {symbol} ({chembl_id}) fetch failed: "
+                  f"{type(exc).__name__} — family reported incomplete")
+            failed.append(symbol)
+            continue
         if df.empty:
             continue
         df = df.assign(member=symbol)
         frames.append(df)
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    joined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    return joined, failed
 
 
 def counts(acts: pd.DataFrame, ids: dict[str, str]) -> dict:
@@ -190,7 +207,15 @@ def main() -> None:
             continue
         print(f"\n[{family}] resolving {', '.join(CANDIDATES[family])}")
         ids = resolve(CANDIDATES[family])
-        row = {"family": family, **counts(_activities(ids), ids)}
+        acts, failed = _activities(ids)
+        row = {"family": family, **counts(acts, ids)}
+        if failed:
+            # Counts computed without a member are not a measurement of this family.
+            row["suitable"] = False
+            row["why_not"] = f"incomplete fetch: {', '.join(failed)} — re-run"
+            rows.append(row)
+            print(f"    {row}")
+            continue
         problems = verdict(row)
         row["suitable"] = not problems
         row["why_not"] = "; ".join(problems)
