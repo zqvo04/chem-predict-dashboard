@@ -79,8 +79,8 @@ python scripts/chirality_audit.py
 
 echo
 echo "== Suitability screen, Stage 0.5 (per panel) =="
-echo "The counts that decide whether a panel can be validated at all, before any"
-echo "target rationale is argued."
+echo "One gate — cross-measured molecules, below which no conformal gap interval"
+echo "exists — and four counts printed beside JAK's own, with no verdict attached."
 python scripts/suitability_screen.py
 
 echo

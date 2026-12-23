@@ -47,3 +47,34 @@ def test_suitability_screen_runs_offline_for_both_panels():
     assert pi3k["n_members"] == 4
     assert pi3k["censored_in_library"] < jak["censored_in_library"]
     assert pi3k["library_leakage"] > jak["library_leakage"]
+
+
+def test_only_the_calibration_count_is_a_gate():
+    """Cross-measured is arithmetic; the other counts are the reader's call.
+
+    Below MIN_CROSS_MEASURED there is no set to take a conformal quantile of, so
+    that one blocks. The censored / leakage / member / scaffold counts carried
+    thresholds that were only JAK's values rounded down, and no longer decide
+    anything.
+    """
+    from scripts.suitability_screen import calibration_blocked
+    from src.campaign import MIN_CROSS_MEASURED
+
+    assert calibration_blocked({"n_cross_measured": MIN_CROSS_MEASURED - 1})
+    assert not calibration_blocked({"n_cross_measured": MIN_CROSS_MEASURED})
+
+
+def test_a_panel_the_evidence_store_never_saw_reads_as_not_measured():
+    """Zero leaks found and nothing ingested are different facts.
+
+    A panel nobody has ingested produces the same zeros a clean panel does, which
+    is the cheapest way to read a new panel as safe. `None` says 'not measured'.
+    """
+    from scripts.suitability_screen import evidence_counts
+    from src.panels import PanelSpec
+
+    ghost = PanelSpec(name="ghost", target="A", offs=("B",),
+                      members=(("A", "CHEMBL00000000"), ("B", "CHEMBL00000001")))
+    assert evidence_counts(ghost) == {"targets_with_evidence": 0,
+                                      "censored_in_library": None,
+                                      "library_leakage": None}
