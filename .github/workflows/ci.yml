@@ -3,9 +3,15 @@ name: CI
 on:
   push:
   pull_request:
+  # The audits below are too slow for every push and too important to run only
+  # when someone remembers. Weekly, plus a button.
+  schedule:
+    - cron: "37 5 * * 1"
+  workflow_dispatch:
 
 jobs:
   test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +44,58 @@ jobs:
         # Unit tests run offline; the live ChEMBL/PubChem smoke tests self-skip
         # when the network is unavailable, so CI stays green without secrets.
         run: python -m pytest tests/ -q
+
+  audits:
+    # The two falsification audits, weekly and on demand. They are the numbers that
+    # argue against this repo's own claims — 93 % of potency predictions exceeding a
+    # measured upper bound, the gap Spearman against a nearest-neighbour lookup — and
+    # they are worth nothing if nobody notices the day an asset change moves them.
+    # Their stdout is the record, so it is kept as an artifact rather than read off a
+    # log that expires.
+    #
+    # Not reproduce.sh: that script also retrieves from ChEMBL and PubChem, so a run
+    # of it in CI would fail on their availability rather than on this repo's code.
+    # These two run entirely from the committed assets.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: System libs for RDKit drawing
+        run: sudo apt-get update && sudo apt-get install -y $(grep -vE '^\s*#|^\s*$' packages.txt)
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Funnel falsification audit (both arms)
+        run: |
+          set -o pipefail
+          mkdir -p audit-output
+          python scripts/funnel_falsification_audit.py 2>&1 \
+            | tee audit-output/funnel_falsification_audit.txt
+
+      - name: Nearest-neighbour baseline audit
+        # `always()`: a failure in the arm above must not cost the other arm's
+        # output — a half-run audit is still evidence, a lost one is not.
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p audit-output
+          python scripts/nn_baseline_audit.py 2>&1 \
+            | tee audit-output/nn_baseline_audit.txt
+
+      - name: Keep the output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audits-${{ github.run_id }}
+          path: audit-output/
+          retention-days: 90
