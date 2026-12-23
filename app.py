@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from rdkit import Chem
-from rdkit.Chem import Draw
+from rdkit.Chem import Draw, rdMolDescriptors
 
 # `src.pipeline` and the property-model bundle are imported lazily, inside the two
 # Target-screen functions that use them: importing pipeline at module scope loaded
@@ -99,6 +99,53 @@ def stat_row(stats: list[tuple[str, str, str]], accent_first: bool = False) -> N
 
 def note(html: str) -> None:
     st.html(f"<div class='cp-note'>{html}</div>")
+
+
+# Measured by `scripts/chirality_audit.py` on the committed JAK assets (STATE.md
+# section 3). These are JAK's numbers: the audit has not been run on another panel,
+# so the notice says so rather than implying they transfer.
+_CHIRALITY_SUNK = "50 JAK1 actives (0.52 %), 31 JAK2 (0.28 %) and 9 JAK3 (0.14 %)"
+
+
+def _stereo_counts(smiles: list[str]) -> tuple[int, int]:
+    """(molecules with any stereocentre, molecules with an unspecified one).
+
+    `CalcNumAtomStereoCenters` counts specified and unspecified centres together, so
+    the second number is a subset of the first — the same convention
+    `scripts/chirality_audit.py` measures the library with.
+    """
+    stereo = unspecified = 0
+    for smi in smiles:
+        mol = Chem.MolFromSmiles(smi)
+        if mol is None:
+            continue
+        if rdMolDescriptors.CalcNumAtomStereoCenters(mol) > 0:
+            stereo += 1
+        if rdMolDescriptors.CalcNumUnspecifiedAtomStereoCenters(mol) > 0:
+            unspecified += 1
+    return stereo, unspecified
+
+
+def chirality_notice(detail: str = "") -> None:
+    """Say, beside the scores themselves, that the representation is stereo-blind.
+
+    This is the first thing a chemist checks, so it sits next to the numbers rather
+    than in a footnote: the fingerprint collapses enantiomers, and the applicability
+    domain reads the same fingerprint, so neither the score nor the in-domain verdict
+    can tell mirror images apart.
+    """
+    st.warning(
+        "**These scores do not distinguish enantiomers (stereoisomers).** Every "
+        "prediction here is built on `GetMorganGenerator(radius=2, fpSize=2048)` with "
+        "`includeChirality` off, so two mirror images collapse to the same 2048 bits "
+        "and get the same score — and the applicability domain, which reads the same "
+        "fingerprint, is blind the same way. Measured on the committed JAK training "
+        "sets (`scripts/chirality_audit.py`): 1,848 JAK1 molecules (17.7 %) share a "
+        f"fingerprint with a stereoisomer, and pooling sinks {_CHIRALITY_SUNK} below "
+        "the potency floor, where the screen never passes them on. Those counts are "
+        "JAK's — the audit has not been run on another panel."
+        + (f"\n\n{detail}" if detail else "")
+    )
 
 
 def idle_prompt(title: str, deck: str) -> None:
@@ -425,6 +472,15 @@ def render_funnel(panel_name: str = "jak") -> None:
         ("Potency floor", f"{POTENCY_FLOOR:.1f}", f"minimum predicted {TARGET} pChEMBL"),
     ], accent_first=True)
 
+    n_stereo, n_unspec = _stereo_counts(list(sl["smi"]))
+    chirality_notice(
+        f"In this shortlist: {n_stereo} of {len(sl)} molecules carry at least one "
+        f"stereocentre, {n_unspec} of them an unspecified one — for those rows the "
+        f"score belongs to the whole set of stereoisomers, not to the structure drawn."
+        if n_stereo else
+        f"In this shortlist: none of the {len(sl)} molecules has a stereocentre, so "
+        f"the limitation does not bite on these rows.")
+
     in_domain_rows = sl[sl["in_domain"]]
     if not in_domain_rows.empty:
         lead_card(in_domain_rows.iloc[0], TARGET, OFFS)
@@ -564,6 +620,23 @@ def render_single(query: str) -> None:
         ("Domain", "in-domain" if row["in_domain"] else "uncertain",
          "both applicability signals agree" if row["in_domain"] else "a model is extrapolating"),
     ], accent_first=True)
+
+    mol_in = Chem.MolFromSmiles(smiles)
+    n_def = rdMolDescriptors.CalcNumAtomStereoCenters(mol_in) if mol_in else 0
+    n_unspec = (rdMolDescriptors.CalcNumUnspecifiedAtomStereoCenters(mol_in)
+                if mol_in else 0)
+    if n_def and n_unspec:
+        detail = (f"**This molecule has {n_def} stereocentre"
+                  f"{'s' if n_def != 1 else ''}, {n_unspec} of them unspecified.** "
+                  f"The numbers above are one score for every stereoisomer of it.")
+    elif n_def:
+        detail = (f"**This molecule has {n_def} specified stereocentre"
+                  f"{'s' if n_def != 1 else ''}.** Its mirror image scores identically "
+                  f"here, so the numbers above cannot separate them.")
+    else:
+        detail = ("**This molecule has no stereocentre**, so the limitation does not "
+                  "bite on this structure.")
+    chirality_notice(detail)
 
     # A single-molecule box invites famous drugs, and every marketed JAK inhibitor
     # is in ChEMBL and therefore in the training set. A Tanimoto nearest neighbour
