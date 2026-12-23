@@ -7,15 +7,18 @@ button** ([Mode 2](#mode-2-selectivity-funnel)) is the one to use for real work:
 is built from the exported contract's `code_version`, so the notebook — and the
 clone it makes — land on the exact commit the case was screened at.
 
-The dashboard has **three independent modes**, selectable from the sidebar:
+The dashboard has **two modes**, selectable from the sidebar:
 
 | Mode | What it does |
 |------|-------------|
-| **Selectivity funnel** | Screens a diverse ~38.6k-molecule library across JAK1/2/3, ranks by isoform selectivity with calibrated uncertainty, applicability-domain verdicts and property (MPO) annotations, lets you pick survivors, and hands them off to an offline deep dive. |
+| **Campaign screen** | Opens a **selectivity panel** (target + off-targets), shows what backs it — cross-measured data, models, leakage checks, a **validation tier** badge — and then screens molecules down the cost funnel: **your own uploaded SMILES list**, or the committed ~38.6k-molecule wide library. Ranks by isoform selectivity with calibrated uncertainty, applicability-domain verdicts and property (MPO) annotations; picked survivors export to the offline deep dive, and the run is recorded as a round. |
 | **Single molecule** | The same Tier-1+2 scoring for one compound entered as a SMILES **or by name**, reported against the library distribution (~1.7 s from a cold process). |
-| **Campaigns** | Points the same cascade at a different **selectivity panel** (target + off-targets). Shows what backs the panel — cross-measured data, models, a leakage check — and a **validation tier** badge, then screens it and records the round. |
 
-All three run CPU-only, and all three now run through the same trust layer
+The funnel used to be a third mode of its own. It was the JAK campaign with the
+campaign's own evidence hidden from it — a screen that does not show what backs it —
+so it is now the screening section *inside* a campaign.
+
+Both run CPU-only, and both run through the same trust layer
 (standardisation, binder gate, applicability domain, conformal intervals). The JAK
 funnel is the primary deliverable and the only `validated` campaign; any other panel
 is `bootstrap` — same tables, explicitly badged as a hypothesis — until its gates
@@ -32,7 +35,7 @@ which is a retraining decision, not input cleaning.
 
 ---
 
-## Three modes — workflow pipelines
+## Two modes — workflow pipelines
 
 ### Mode 1: Campaigns
 
@@ -92,18 +95,23 @@ the campaign card is honest offline, but trains its models on first run.
 
 ---
 
-### Mode 2: Selectivity funnel
+### Mode 1b: the funnel, inside a campaign
 
-**Entry point:** select "Selectivity funnel" in the sidebar; no user input needed —
-the library and models are pre-loaded.
+**Entry point:** the screening section of an opened campaign. Upload a SMILES list
+to screen your own molecules, or leave the upload empty and press *Run the funnel*
+to screen the committed wide library (capped at 2,000 molecules per upload).
 
 ```
                ┌─────────────────────────────────────────┐
                │        Stage B — CPU, deployed app       │
                └─────────────────────────────────────────┘
 
-  WIDE LIBRARY  ~38.6k bioactive drug-like, target-agnostic (standardised parents)
+  INPUT   the user's uploaded SMILES list (<= 2,000, standardised parents)
+  ─ parsed, de-duplicated, failures reported; molecules this panel already
+  ─ measured are shown with their measured values   src/upload.py
+  OR      WIDE LIBRARY  ~38.6k bioactive drug-like, target-agnostic
   assets/library/library.parquet        src/data/library.py
+  ─ counts below are the wide library's
           │
   Tier 0  Ro5 + PAINS                   near-free          38,594 → 32,322
   ─ precomputed into library cache (property of library + rules only)

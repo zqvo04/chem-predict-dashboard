@@ -2,15 +2,20 @@
 
     streamlit run app.py
 
-Three modes over the same model layer:
+Two modes over the same model layer, plus the Colab hand-off out of both:
 
-  * **Selectivity funnel** — run the wide, target-agnostic library down the JAK1
-    cost funnel (Ro5/PAINS -> per-isoform QSAR -> gap S -> conformal + applicability
-    domain) and export the picked cases as a versioned loop contract.
+  * **Campaign screen** — open a panel, see the evidence behind it (tier,
+    cross-measured count, leakage checks, provenance), then run molecules down the
+    cost funnel: your own uploaded list, or the committed wide library. Ro5/PAINS ->
+    binder gate -> per-isoform QSAR -> gap S -> conformal + applicability domain, and
+    the picked rows export as a versioned loop contract.
   * **Single molecule** — the same Tier-1+2 scoring for one compound entered as a
     SMILES or by name, reported against the library distribution.
-  * **Target screen** — the v1 single-target pipeline: ChEMBL retrieval, PubChem
-    expansion, drug-likeness filter, per-target QSAR, ranking.
+
+There used to be a third, "Selectivity funnel", which was the JAK campaign with the
+campaign's own evidence hidden from it. A screen that does not show what backs it is
+the thing this repo exists to argue against, so the funnel became a section inside
+the campaign rather than a mode beside it.
 """
 from __future__ import annotations
 
@@ -124,6 +129,55 @@ def _stereo_counts(smiles: list[str]) -> tuple[int, int]:
         if rdMolDescriptors.CalcNumUnspecifiedAtomStereoCenters(mol) > 0:
             unspecified += 1
     return stereo, unspecified
+
+
+def leakage_notice(panel) -> None:
+    """Whether this panel's models would be scoring molecules they were trained on.
+
+    Both modes score through the same gate and the same regressors, so both inherit
+    the same question. It used to be answered only on the campaign card, which meant
+    a chemist scoring one molecule never saw it.
+
+    Two checks, because one does not imply the other: target-level disjointness
+    (is a panel member also in the gate's negative basket or the library's target
+    list?) and molecule-level overlap (is a library molecule separately assayed on
+    this panel?). Only the evidence store can answer the second.
+    """
+    from src.panels import disjointness_report, library_molecule_overlap
+
+    report = disjointness_report(panel)
+    clashes = report["gate_negative_conflicts"] + report["library_conflicts"]
+    if clashes:
+        st.warning(
+            f"**Leakage risk.** {', '.join(clashes)} appears both in this panel and in "
+            "the binder gate's negative basket or the screening library, so the gate "
+            "would be scoring molecules it was trained on. Results are not trustworthy "
+            "until the panel or those sets are changed.")
+    else:
+        note("<strong>Target-level leakage check passed.</strong> No panel member "
+             "appears in the binder gate's negative basket or in the wide library's "
+             "target list.")
+
+    overlap = library_molecule_overlap(panel)
+    if overlap is None:
+        st.warning(
+            "**Molecule-level leakage is unchecked on this machine.** Whether any "
+            "library molecule is also one of this panel's gate positives needs the "
+            "evidence store (`python -m src.data.ingest --library`). Until then, "
+            "target-level disjointness is all that has been verified — it does not by "
+            "itself make the gate's verdict a prediction rather than recall.")
+    elif overlap["gate_positives_in_library"]:
+        st.warning(
+            f"**{overlap['gate_positives_in_library']} of "
+            f"{overlap['library_molecules']} library molecules "
+            f"({overlap['fraction']:.2%}) are gate positives for this panel** — the "
+            "gate was trained on them, so its verdict on those rows is recall, not "
+            "prediction. Small, but it inflates the shortlist toward chemistry the "
+            "model has already seen.")
+    else:
+        note("<strong>Molecule-level leakage check passed.</strong> No library "
+             "molecule is a gate positive for this panel, so the gate's verdict on "
+             "the library is a genuine prediction.")
 
 
 def chirality_notice(detail: str = "") -> None:
@@ -662,6 +716,7 @@ def render_funnel(panel_name: str = "jak") -> None:
 def render_single(query: str) -> None:
     from src.data.pubchem_client import NameNotFound
     from src.funnel import screen_to_contract
+    from src.panels import DEFAULT_PANEL
     from src.selectivity import OFFS, POTENCY_FLOOR, TARGET
 
     section_head(
@@ -820,6 +875,13 @@ def render_single(query: str) -> None:
          "P(any Tox21 hit) — a screening alert, not a safety verdict"),
     ])
 
+    # The same gate and the same regressors as the screen, so the same leakage
+    # question — it is not a property of the campaign card it used to live on.
+    section_head("What this score was trained against",
+                 "Whether the models behind the numbers above would be scoring "
+                 "chemistry they were fitted on.")
+    leakage_notice(DEFAULT_PANEL)
+
     section_head("Hand this molecule to the deep dive",
                  "The contract pins the models, the conformal level and the code version; "
                  "the Colab link opens the notebook at that same commit.")
@@ -831,7 +893,7 @@ def render_single(query: str) -> None:
 
 
 def render_campaign(panel_name: str) -> None:
-    """Mode 1: campaigns — pick a panel, see what backs it, then screen it.
+    """The screening mode: pick a panel, see what backs it, then screen through it.
 
     This replaces the v1 single-target screen, which ranked molecules by a composite
     score validated against nothing and carried none of the trust layer the funnel
@@ -844,7 +906,6 @@ def render_campaign(panel_name: str) -> None:
     CLI; it is no longer wired into the dashboard.
     """
     from src import registry
-    from src.panels import disjointness_report, library_molecule_overlap
 
     campaign = get_campaign(panel_name)
     panel = campaign.panel
@@ -865,43 +926,7 @@ def render_campaign(panel_name: str) -> None:
         ("Conformal", f"{1 - campaign.conformal_alpha:.0%}", "nominal interval coverage"),
     ], accent_first=True)
 
-    report = disjointness_report(panel)
-    clashes = report["gate_negative_conflicts"] + report["library_conflicts"]
-    if clashes:
-        st.warning(
-            f"**Leakage risk.** {', '.join(clashes)} appears both in this panel and in "
-            "the binder gate's negative basket or the screening library, so the gate "
-            "would be scoring molecules it was trained on. Results are not trustworthy "
-            "until the panel or those sets are changed.")
-    else:
-        note("<strong>Target-level leakage check passed.</strong> No panel member "
-             "appears in the binder gate's negative basket or in the wide library's "
-             "target list.")
-
-    # Target-level disjointness is necessary and not sufficient: a library drawn from
-    # other targets can still contain molecules separately assayed on this panel, and
-    # those are molecules the gate was trained on. Only the evidence store can join
-    # across every target at once to find them (STEP 16).
-    overlap = library_molecule_overlap(panel)
-    if overlap is None:
-        st.warning(
-            "**Molecule-level leakage is unchecked on this machine.** Whether any "
-            "library molecule is also one of this panel's gate positives needs the "
-            "evidence store (`python -m src.data.ingest --library`). Until then, "
-            "target-level disjointness is all that has been verified — it does not by "
-            "itself make the gate's verdict a prediction rather than recall.")
-    elif overlap["gate_positives_in_library"]:
-        st.warning(
-            f"**{overlap['gate_positives_in_library']} of "
-            f"{overlap['library_molecules']} library molecules "
-            f"({overlap['fraction']:.2%}) are gate positives for this panel** — the "
-            "gate was trained on them, so its verdict on those rows is recall, not "
-            "prediction. Small, but it inflates the shortlist toward chemistry the "
-            "model has already seen.")
-    else:
-        note("<strong>Molecule-level leakage check passed.</strong> No library "
-             "molecule is a gate positive for this panel, so the gate's verdict on "
-             "the library is a genuine prediction.")
+    leakage_notice(panel)
 
     if not campaign.validation.supports_selectivity_claim:
         st.error(
@@ -951,10 +976,14 @@ apply_theme()
 
 with st.sidebar:
     st.markdown("### Mode")
+    # Two modes, not three. "Selectivity funnel" was a campaign on the JAK panel with
+    # the campaign's own evidence — tier, leakage, provenance — hidden from it, so a
+    # user could screen without ever seeing what backed the models. The funnel is now
+    # the screening section *inside* a campaign; this is one entrance, not two.
     # segmented_control returns None when the active chip is clicked again.
-    mode = st.segmented_control("Mode", ["Selectivity funnel", "Single molecule", "Campaigns"],
-                                default="Selectivity funnel",
-                                label_visibility="collapsed") or "Selectivity funnel"
+    mode = st.segmented_control("Mode", ["Campaign screen", "Single molecule"],
+                                default="Campaign screen",
+                                label_visibility="collapsed") or "Campaign screen"
     st.divider()
 
     # Every mode runs behind an explicit submit. Switching modes used to fire the
@@ -969,7 +998,7 @@ with st.sidebar:
         st.caption("A SMILES string is parsed locally. Anything else is looked up by "
                    "name on PubChem and reduced to its neutral parent, so a salt form "
                    "scores as the drug it is.")
-    elif mode == "Campaigns":
+    else:
         from src.panels import PANELS
 
         st.markdown("### Choose a campaign")
@@ -982,21 +1011,16 @@ with st.sidebar:
                    "against — the gap S is undefined without them. JAK is validated; "
                    "other panels build their models on first open and stay bootstrap "
                    "until their gates are re-run.")
-    else:
-        st.markdown("### Funnel")
-        _, cost_line = funnel_cache_state()
-        st.caption(cost_line)
-        if st.session_state.get("funnel_selection_jak") and st.button("Reset run"):
-            st.session_state["funnel_selection_jak"] = None
+        selected = st.session_state.get(f"funnel_selection_{panel_choice}")
+        if selected and st.button("Reset run"):
+            st.session_state[f"funnel_selection_{panel_choice}"] = None
             run_funnel.clear()
             st.rerun()
 
-masthead(["CPU-only", "campaign registry"] if mode == "Campaigns"
+masthead(["CPU-only", "campaign registry"] if mode == "Campaign screen"
          else ["CPU-only", "JAK1 / JAK2 / JAK3", "conformal 90%"])
 
-if mode == "Selectivity funnel":
-    render_funnel()
-elif mode == "Single molecule":
+if mode == "Single molecule":
     # The submit flag is remembered, so later reruns (a table selection, an export)
     # keep showing the result instead of resetting to the idle state.
     if single_go:
@@ -1016,8 +1040,9 @@ else:
     if st.session_state.get("campaign_submitted"):
         render_campaign(st.session_state.get("campaign_panel", panel_choice))
     else:
-        idle_prompt("Campaigns",
+        idle_prompt("Campaign screen",
                     "Pick a selectivity panel in the sidebar and press "
                     "<strong>Open campaign</strong>. The campaign card shows what backs "
                     "the panel — cross-measured data, models, leakage check and its "
-                    "validation tier — before anything is screened.")
+                    "validation tier — and then screens either your own molecule list "
+                    "or the committed wide library through it.")
