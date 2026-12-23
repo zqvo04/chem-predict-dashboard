@@ -19,3 +19,6 @@ data/registry/
 # the evidence store — a rebuildable artifact, like data/models/
 data/chem.duckdb
 data/chem.duckdb.wal
+
+# Phase 0B panel catalogue — rebuildable from ChEMBL, like data/cache/
+data/catalogue/
