@@ -1,4 +1,4 @@
-"""UI smoke: the dashboard's three modes actually execute (ROADMAP G11).
+"""UI smoke: the dashboard's two modes actually execute (ROADMAP G11).
 
 `app.py` is 844 lines, is the only thing a user ever touches, and until now no
 test referenced it. That is the same hole STATE.md section 1a recorded one layer
@@ -45,28 +45,46 @@ def _app() -> AppTest:
     return AppTest.from_file(APP, default_timeout=TIMEOUT).run()
 
 
-def test_funnel_mode_lands_without_screening():
+def _texts(at) -> list[str]:
+    """Every rendered string, warnings and the `note()` HTML callouts alike.
+
+    The leakage notice renders as `st.warning` when it has something to report and
+    as an `st.html` callout when the check passed, so an assertion that reads only
+    one of the two passes for the wrong reason.
+    """
+    return ([w.value for w in at.warning]
+            + [e.proto.body for e in at.get("html")])
+
+
+def test_campaign_mode_lands_without_screening():
     """The landing mode renders, and does not spend minutes doing it.
 
-    The cost gate is the assertion: `render_funnel` must stop at "Run the funnel"
-    rather than screening the library because someone opened the page. That
-    regressed once already (see the sidebar note in app.py), and the cheap way to
-    notice it again is that no shortlist table exists yet.
+    The cost gate is the assertion: nothing screens because someone opened the
+    page. That regressed once already (see the sidebar note in app.py), and the
+    cheap way to notice it again is that no shortlist table exists yet.
     """
     at = _app()
     assert not at.exception
-    assert "Run the funnel" in [b.label for b in at.button]
+    assert "Open campaign" in [b.label for b in at.sidebar.button]
     assert not at.dataframe
 
 
-def test_funnel_mode_screens_and_renders_the_shortlist():
-    """Press the button: the whole Stage-B cascade runs and the table appears."""
+def test_campaign_mode_opens_a_panel_then_screens_it():
+    """One mode: the campaign card first, the funnel inside it, same submit chain."""
     at = _app()
+    at.sidebar.button[0].click().run()
+    assert not at.exception
+    assert not at.error
+    # The campaign card is what this mode exists for: its round history comes from
+    # the registry, and the funnel it delegates to lands on its own cost gate.
+    assert any(c.value.startswith("Round history") for c in at.caption)
+    assert "Run the funnel" in [b.label for b in at.button]
+
     at.button[0].click().run()
     assert not at.exception
     assert not at.error
-    assert len(at.dataframe) == 1
-    # The export section is reached only after a non-empty shortlist rendered.
+    # One table is the shortlist; the campaign card's round history is the other.
+    assert len(at.dataframe) >= 1
     assert any("No rows selected" in i.value for i in at.info)
 
 
@@ -83,13 +101,15 @@ def test_single_molecule_mode_scores_a_smiles_offline():
     assert any("Selectivity gap" in m.value for m in at.markdown)
 
 
-def test_campaign_mode_opens_a_panel():
+def test_both_modes_show_the_leakage_check():
+    """The leakage question belongs to the models, not to one mode's card."""
     at = _app()
-    at.sidebar.segmented_control[0].set_value("Campaigns").run()
+    at.sidebar.button[0].click().run()
+    assert any("leakage" in text.lower() for text in _texts(at))
+
+    at = _app()
+    at.sidebar.segmented_control[0].set_value("Single molecule").run()
+    at.sidebar.text_input[0].set_value(RUXOLITINIB)
     at.sidebar.button[0].click().run()
     assert not at.exception
-    assert not at.error
-    # The campaign card is what this mode exists for: its round history comes from
-    # the registry, and the funnel it delegates to lands on its own cost gate.
-    assert any(c.value.startswith("Round history") for c in at.caption)
-    assert "Run the funnel" in [b.label for b in at.button]
+    assert any("leakage" in text.lower() for text in _texts(at))
