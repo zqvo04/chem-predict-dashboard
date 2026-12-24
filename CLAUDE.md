@@ -76,9 +76,10 @@ it.** If any of the three has no answer, the experiment is not ready.
 
 - **Seal first, model second.** The evaluation population is written to a file and
   committed *before* the model scored on it exists (`scripts/seal_measured_negatives.py`,
-  `scripts/seal_eval_split.py`). Sealed files are scoring-only; `.claude/hooks/asset_freeze.py`
-  refuses edits to them, and that hook covers the editor path only — a shell command
-  can still write them, so do not.
+  `scripts/seal_eval_split.py`). Sealed files are scoring-only. `.claude/hooks/asset_freeze.py`
+  refuses writes to them from the editor **and** from the shell, and both seal scripts
+  refuse to overwrite an existing seal — but a new script that writes under `assets/`
+  slips past all of that, so it has to carry its own refusal.
 - **Identity is InChIKey, never SMILES or a ChEMBL id.** ChEMBL gives a salt and its
   parent different ids, and the panel catalogue already drifted by 3 and 5 molecules
   that way. Overlap and dedup joins go through InChIKey, which also keeps the stereo
@@ -102,6 +103,15 @@ it.** If any of the three has no answer, the experiment is not ready.
 - **When a check cannot be run, say so and stop.** Do not substitute a plausible
   number, a figure from a sibling target, or a measurement from an earlier fetch that
   no committed script reproduces.
+
+**If leakage looks possible, stop there.** Do not finish the run first, do not
+note it afterwards, and do not reason your way to it probably being fine. Say what
+could have leaked and how, say which number it would make meaningless, ask whether to
+go on, and offer the alternative that would not have the problem. A leaked experiment
+is worse than no experiment: a missing number is an absence, a leaked one is a claim
+that has to be retracted after it has been believed. The user has asked to be stopped
+and asked — the cost of a false alarm is one question, the cost of staying quiet is a
+headline.
 
 The test: for every number this repo publishes, a reader can name the population, the
 seal, and the script — without asking.

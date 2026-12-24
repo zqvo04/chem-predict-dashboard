@@ -1,0 +1,123 @@
+"""The asset-freeze hook refuses writes to frozen (G0) and sealed (G6) paths.
+
+The hook is the only gate that fires at the moment of the write rather than at a
+later `git diff`, so a regression in it is silent: nothing fails, the protection
+just stops existing. Hence a test.
+
+The allow cases matter as much as the deny cases. The shell check is a text
+matcher, and its first draft blocked a frozen path that was merely *quoted* —
+`echo 'do not touch assets/jak/...'` — because a `>` inside a string read as a
+redirect. Working on shlex tokens fixed it; these cases pin that.
+
+Payloads are built here rather than on a command line, so running this test never
+puts a frozen path into a real Bash command.
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = ROOT / ".claude" / "hooks" / "asset_freeze.py"
+
+SEALED = "assets/jak/sealed_negatives.parquet"   # G6, scoring only
+EVAL = "assets/jak/eval_split.parquet"           # G6, scoring only
+MODEL = "assets/models/CHEMBL203.pkl"            # G0, deployed
+LIB = "assets/library/wide.parquet"              # G0, deployed
+JAK1 = "assets/jak/JAK1.parquet"                 # G0, deployed labels
+
+
+def run_hook(payload: dict, allow_write: bool = False) -> str:
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(ROOT))
+    if allow_write:
+        env["CHEM_ALLOW_ASSET_WRITE"] = "1"
+    else:
+        env.pop("CHEM_ALLOW_ASSET_WRITE", None)
+    done = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps(payload),
+                          capture_output=True, text=True, env=env, cwd=str(ROOT))
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def denied(out: str) -> bool:
+    if not out:
+        return False
+    decision = json.loads(out)["hookSpecificOutput"]
+    return decision["permissionDecision"] == "deny"
+
+
+def bash(command: str) -> dict:
+    return {"tool_name": "Bash", "tool_input": {"command": command}}
+
+
+def write(file_path: str, tool: str = "Write") -> dict:
+    return {"tool_name": tool, "tool_input": {"file_path": file_path}}
+
+
+@pytest.mark.parametrize("command", [
+    f"rm {SEALED}",
+    f"rm -f {EVAL}",
+    f"truncate -s 0 {SEALED}",
+    f"python x.py > {MODEL}",
+    f"python x.py >{MODEL}",                 # no space after the operator
+    f"cat a >> {LIB}",
+    f"echo x | tee {MODEL}",
+    f"cp /tmp/x.parquet {EVAL}",             # destination is the last argument
+    f"mv new.parquet {JAK1}",
+    f"sed -i s/a/b/ {JAK1}",
+    f"echo hi && rm {EVAL}",                 # judged per simple command
+    f"rm {ROOT / SEALED}",                   # absolute path reduces the same way
+])
+def test_shell_write_is_refused(command):
+    assert denied(run_hook(bash(command))), command
+
+
+@pytest.mark.parametrize("command", [
+    f"python -c \"import pandas; pandas.read_parquet('{EVAL}')\"",
+    f"cp {EVAL} /tmp/copy.parquet",          # copying OUT is a read
+    f"head -c 100 {SEALED}",
+    "ls -la assets/jak/",
+    "git diff --stat main..HEAD -- assets/",
+    "python x.py > data/out.parquet",
+    "rm -rf data/cache",
+    f"echo 'do not touch {SEALED}'",         # quoted, not a target
+    f"git commit -m 'note about {MODEL} > here'",
+])
+def test_shell_read_is_allowed(command):
+    assert not denied(run_hook(bash(command))), command
+
+
+@pytest.mark.parametrize("path", [MODEL, LIB, JAK1, SEALED, EVAL])
+def test_editor_write_is_refused(path):
+    assert denied(run_hook(write(path))), path
+
+
+@pytest.mark.parametrize("path", ["src/panels.py", "docs/STATE.md", "data/cache/x.parquet"])
+def test_editor_write_elsewhere_is_allowed(path):
+    assert not denied(run_hook(write(path))), path
+
+
+def test_sealed_paths_are_named_as_scoring_only():
+    """G6 and G0 must not read the same, or the refusal teaches nothing."""
+    g6 = json.loads(run_hook(write(EVAL)))["hookSpecificOutput"]["permissionDecisionReason"]
+    g0 = json.loads(run_hook(write(MODEL)))["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "sealed evaluation population" in g6 and "scoring only" in g6
+    assert "frozen deployed asset" in g0
+
+
+def test_escape_hatch_lets_an_approved_session_through():
+    assert not denied(run_hook(bash(f"rm {SEALED}"), allow_write=True))
+    assert not denied(run_hook(write(MODEL), allow_write=True))
+
+
+def test_unreadable_payload_never_blocks():
+    """A hook that crashes closed would make the repo unusable on a bad payload."""
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(ROOT))
+    env.pop("CHEM_ALLOW_ASSET_WRITE", None)
+    done = subprocess.run([sys.executable, "-I", str(HOOK)], input="not json",
+                          capture_output=True, text=True, env=env, cwd=str(ROOT))
+    assert done.returncode == 0
+    assert done.stdout.strip() == ""
