@@ -1,15 +1,26 @@
-"""The external affinity benchmarks' ligand lists — the one module that uses the network.
+"""The external affinity benchmarks' ligand and protein lists — the one module that uses the network.
 
 This plan measures how much of a public affinity benchmark already sits inside this
 repo's committed training sets and sealed evaluation populations. That needs the
 external molecules, and they live outside this repo, so exactly one module fetches
-them: this one, for exactly the two files in `SOURCES` and nothing else. Every other
-module and every test in the plan is offline.
+them: this one, for exactly the files named in `SOURCES` — one ligand list and one
+protein list per dataset — and nothing else. Every other module and every test in
+the plan is offline.
 
 **What is downloaded.** Despite the `.txt` extension, each `ligands_can.txt` is a
 plain JSON object mapping an external id to one canonical SMILES — PubChem CIDs for
-Davis, ChEMBL ids for KIBA. `_download` therefore parses `response.text` as JSON.
+Davis, ChEMBL ids for KIBA — and each `proteins.txt` is a plain JSON object mapping
+a protein key to its sequence. `_download` therefore parses `response.text` as JSON.
 Nothing unpickled, nothing executed.
+
+**Why the protein lists.** D1 wants to inject an external affinity matrix as measured
+negatives, which is impossible for any target the external dataset does not contain.
+That is two file reads, so it is answered before anything is designed rather than
+after (ROADMAP section 4 근거 ①): `target_coverage` reports one boolean per panel
+member. The two datasets key their protein lists differently — Davis by gene symbol,
+KIBA by UniProt accession — so a miss on KIBA is a miss of the matching scheme and
+not proof of absence; every caller of `target_coverage` has to carry that caveat with
+the booleans.
 
 **What is deliberately not downloaded.** The affinity matrices (`Y`) of both datasets
 are Python pickles, and unpickling a file off a third-party host executes whatever it
@@ -48,11 +59,15 @@ import requests
 from src.standardize import inchikey_of
 
 # Dataset name -> where it comes from and what its keys are. Reachability and byte
-# counts checked 2026-12-24; both are plain JSON `{id: canonical SMILES}`.
+# counts checked 2026-12-24; the ligand files are plain JSON `{id: canonical SMILES}`
+# and the protein files plain JSON `{protein key: sequence}` (davis 355,211 bytes,
+# kiba 170,137 bytes).
 SOURCES: dict[str, dict] = {
     "davis": {
         "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/ligands_can.txt",
+        "protein_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/proteins.txt",
         "id_kind": "pubchem_cid",
+        "protein_key_kind": "gene_symbol",
         "note": (
             "Davis 2011 kinase panel as redistributed by DeepDTA — 68 ligands, the "
             "complete-matrix dataset. Keys are PubChem CIDs, so an id-level join "
@@ -62,7 +77,9 @@ SOURCES: dict[str, dict] = {
     },
     "kiba": {
         "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/kiba/ligands_can.txt",
+        "protein_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/kiba/proteins.txt",
         "id_kind": "chembl_id",
+        "protein_key_kind": "uniprot_accession",
         "note": (
             "KIBA as redistributed by DeepDTA — 2,111 ligands. Keys are ChEMBL ids, "
             "which is what makes the id-vs-InChIKey comparison possible: a salt and "
@@ -81,6 +98,37 @@ def _download(url: str) -> dict:
     response = requests.get(url, timeout=60)
     response.raise_for_status()
     return json.loads(response.text)
+
+
+def _cached_payload(name: str, url: str, cache: Path, kind: str) -> dict:
+    """One JSON mapping for `name`, from the cache or the network, or a refusal.
+
+    Both fetchers share this body rather than each carrying its own copy, because the
+    refusals below are the point of it: two near-identical validations are two
+    validations that can drift, and the one that drifted would let an empty set in
+    through its own door. `kind` only names the file in the message.
+    """
+    cached = cache.exists()
+    if cached:
+        origin = f"cached {kind} at {cache}"
+        try:
+            payload = json.loads(cache.read_text())
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise RuntimeError(
+                f"{name}: {origin} cannot be read back as JSON ({exc}); "
+                "delete it and re-fetch"
+            ) from exc
+    else:
+        origin = f"downloaded {kind}"
+        payload = _download(url)
+
+    if not isinstance(payload, dict) or not payload:
+        raise RuntimeError(f"{name}: {origin} is empty or not a mapping")
+
+    if not cached:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(payload))
+    return payload
 
 
 def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
@@ -109,28 +157,65 @@ def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
     if name not in SOURCES:
         raise RuntimeError(f"unknown external dataset {name!r}; known: {sorted(SOURCES)}")
     cache = Path(root or ".") / "data" / "external" / name / "ligands.json"
+    return _cached_payload(name, SOURCES[name]["url"], cache, "ligand list")
 
-    cached = cache.exists()
-    if cached:
-        origin = f"cached ligand list at {cache}"
-        try:
-            payload = json.loads(cache.read_text())
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise RuntimeError(
-                f"{name}: {origin} cannot be read back as JSON ({exc}); "
-                "delete it and re-fetch"
-            ) from exc
-    else:
-        origin = "downloaded ligand list"
-        payload = _download(SOURCES[name]["url"])
 
-    if not isinstance(payload, dict) or not payload:
-        raise RuntimeError(f"{name}: {origin} is empty or not a mapping")
+def fetch_proteins(name: str, root: Path | None = None) -> dict[str, str]:
+    """Raw `{protein key: sequence}` for one dataset, from the cache or the network.
 
-    if not cached:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(payload))
-    return payload
+    Same cache-then-download shape as `fetch_ligands`, down to the refusals, and for
+    a sharper reason: an empty or unreadable protein list would make *every* target
+    read "absent", and "absent" is the answer that rules out injecting this dataset's
+    matrix as measured negatives. A refusal that was skipped here would therefore
+    close off D1 for all seven targets at once on the strength of a failed download.
+
+    The keys are not of one kind across datasets — gene symbols for Davis, UniProt
+    accessions for KIBA, as `SOURCES[name]["protein_key_kind"]` records — so nothing
+    may compare two datasets' keys to each other.
+    """
+    if name not in SOURCES:
+        raise RuntimeError(f"unknown external dataset {name!r}; known: {sorted(SOURCES)}")
+    cache = Path(root or ".") / "data" / "external" / name / "proteins.json"
+    return _cached_payload(name, SOURCES[name]["protein_url"], cache, "protein list")
+
+
+def target_coverage(
+    name: str, panel_ids: dict[str, str], root: Path | None = None
+) -> dict[str, bool]:
+    """One boolean per panel member: does this dataset's protein list contain it?
+
+    **A False is not proof of absence.** The match is the member's name, case-folded,
+    against the gene symbol each protein key *starts* with. Davis keys that list by
+    gene symbol, so the match is meaningful there; KIBA keys it by UniProt accession,
+    against which a gene name cannot match even when the protein is in the dataset. A
+    KIBA miss is therefore a miss of the *matching scheme*, and every caller — the
+    printed line and the report's `target_coverage_note` — says so where the booleans
+    are read. Resolving it would need a gene-to-accession mapping, which is a new
+    external dependency and a separate decision; stating the limit is what this
+    measurement owes its reader.
+
+    **Why the gene symbol rather than the whole key.** Davis names a construct, not a
+    protein: its keys are `JAK1(JH1domain-catalytic)`, `PIK3CA(E542K)`, `ABL1(F317I)p`
+    — a gene symbol, an optional construct or mutant in parentheses, an optional `p`
+    for phosphorylated. Matching whole keys reported JAK1, JAK2 and JAK3 absent from
+    the real Davis list, which contains all three; that is a false negative on this
+    function's whole question, on the one dataset D1 would use for the JAK panel, so
+    the annotation is dropped before the comparison. The cost is that a True can mean
+    a mutant or single-domain construct rather than the wild-type protein — stated in
+    the report's note, because for injecting an affinity matrix it is a real
+    difference.
+
+    `panel_ids` is a panel's `chembl_ids` mapping, passed whole so the caller does
+    not take the panel apart. Only the names are matched: the ids are ChEMBL *target*
+    ids and no external protein list is keyed by one, so there is nothing to join
+    them against. They travel with the booleans in the report so that a reader can
+    see which protein each name means.
+
+    `root` is passed through to `fetch_proteins`, and a test that does not pass one
+    reads whatever the audit last cached under the working directory.
+    """
+    genes = {key.split("(")[0].casefold() for key in fetch_proteins(name, root=root)}
+    return {member: member.casefold() in genes for member in panel_ids}
 
 
 def ligand_frame(name: str, root: Path | None = None) -> pd.DataFrame:

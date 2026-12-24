@@ -83,3 +83,48 @@ def test_cache_hit_does_not_download(tmp_path, monkeypatch):
     path.write_text('{"1": "CCO"}')
     monkeypatch.setattr(external, "_download", lambda url: pytest.fail("downloaded"))
     assert external.fetch_ligands("davis", root=tmp_path) == {"1": "CCO"}
+
+
+def test_target_coverage_reports_every_panel_member(tmp_path, monkeypatch):
+    """One boolean per panel member, including the members that are absent.
+
+    `root=tmp_path` is not in the plan's sketch and is the difference between a
+    hermetic test and one that reads whatever `data/external/davis/proteins.json`
+    the audit last cached — Davis really does contain JAK1 *and* JAK2, so the
+    sketch as written passes before the audit has ever run and fails afterwards.
+    """
+    monkeypatch.setattr(external, "_download", lambda url: {"JAK1": "SEQ", "ABL1": "SEQ"})
+    out = external.target_coverage(
+        "davis", {"JAK1": "CHEMBL2835", "JAK2": "CHEMBL2971"}, root=tmp_path)
+    assert out == {"JAK1": True, "JAK2": False}
+
+
+def test_target_coverage_matches_case_insensitively(tmp_path, monkeypatch):
+    """Protein lists are not spelled in one case; a case miss would read as absence."""
+    monkeypatch.setattr(external, "_download", lambda url: {"jak1": "SEQ"})
+    out = external.target_coverage("davis", {"JAK1": "CHEMBL2835"}, root=tmp_path)
+    assert out == {"JAK1": True}
+
+
+def test_empty_protein_payload_raises_rather_than_reporting_absence(tmp_path, monkeypatch):
+    """An empty protein list makes every target read 'absent' — the same false
+    negative the ligand path already refuses, and the one that would wrongly rule
+    out injecting the external matrix for every target at once."""
+    monkeypatch.setattr(external, "_download", lambda url: {})
+    with pytest.raises(RuntimeError, match="empty"):
+        external.fetch_proteins("davis", root=tmp_path)
+
+
+def test_target_coverage_sees_through_a_construct_annotation(tmp_path, monkeypatch):
+    """Davis spells its keys `JAK1(JH1domain-catalytic)`, never a bare `JAK1`.
+
+    Measured, not supposed: the real Davis list holds JAK1, JAK2 and JAK3 only under
+    domain-annotated keys, so an exact-key match reported all three absent from the
+    one dataset D1 would use for the JAK panel. That is a false negative on this
+    measurement's headline question, and the committed report would have carried it.
+    """
+    payload = {"JAK1(JH1domain-catalytic)": "SEQ", "ABL1(F317I)p": "SEQ"}
+    monkeypatch.setattr(external, "_download", lambda url: payload)
+    out = external.target_coverage(
+        "davis", {"JAK1": "CHEMBL2835", "JAK2": "CHEMBL2971"}, root=tmp_path)
+    assert out == {"JAK1": True, "JAK2": False}

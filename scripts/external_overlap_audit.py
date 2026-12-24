@@ -45,7 +45,7 @@ from src.data import db                                            # noqa: E402
 from src.data import external                                      # noqa: E402
 from src.data import overlap as overlap_mod                        # noqa: E402
 from src.loop_contract import code_version                         # noqa: E402
-from src.panels import PanelSpec, get_panel                        # noqa: E402
+from src.panels import PANELS, PanelSpec, get_panel                # noqa: E402
 
 # The committed side's provenance, pinned rather than read: `source.release` in the
 # evidence store says ChEMBL_37 / 2026-07-28 (STATE section 15c), and the store is an
@@ -123,11 +123,16 @@ def _population_row(name: str, keys: set[str], panel: PanelSpec) -> dict:
     molecules) can be checked against the file it comes from; the two differing is a
     property of that population rather than noise.
 
-    `frac_population_seen` is the seal-side fraction of the same overlap. The
-    external-side fraction is the small one — KIBA against `sealed_negatives` is
-    0.1385 of KIBA but 0.691 of the seal — and publishing only the small one invites
-    exactly the misreading this report exists to prevent. No new measurement: both
-    operands are already in the row.
+    `frac_population_seen` is the seal-side fraction of the same overlap, and it is
+    the one that decides anything: the external-side fraction divides the same
+    numerator by the external set, usually much the larger denominator, so it is
+    usually much the smaller number, and publishing only it invites exactly the
+    misreading this report exists to prevent — what matters is how much of a sealed
+    population this dataset contains, because that is what says whether the
+    population can still score a model. No new measurement: both operands are
+    already in the row, and no figure is quoted here, since a number travels with
+    the script that reproduces it rather than with a docstring that goes stale the
+    first time a population changes.
     """
     population = overlap_mod.population_keys(name, panel)
     row = overlap_mod.overlap(keys, population)
@@ -138,11 +143,59 @@ def _population_row(name: str, keys: set[str], panel: PanelSpec) -> dict:
     return row
 
 
+def _targets_block(name: str) -> dict:
+    """Does this dataset's protein list contain the proteins this repo models?
+
+    D1 is "inject the complete matrix as measured negatives", which is impossible for
+    any target the external dataset does not contain — so the count comes before the
+    design (ROADMAP section 4 근거 ①), and it is two file reads.
+
+    The members come from the registered panels rather than from the `panel`
+    argument, and from all of them: the measurement is a property of the external
+    dataset, not of the panel this run happens to be scoped to, and the same two file
+    reads answer it for every target at once. A hard-coded list would answer it only
+    for the panels that existed when this script was written.
+
+    `target_coverage_note` carries the caveat the booleans cannot carry themselves.
+    Davis keys its protein list by gene symbol and KIBA by UniProt accession, so a
+    `False` means two different things in the two reports: a real absence in Davis,
+    and in KIBA a name that could not have matched an accession in the first place.
+    Reporting a KIBA `False` as absence would retire D1 for a target that may well be
+    in the dataset.
+    """
+    panel_ids = {name_: cid for panel in PANELS.values() for name_, cid in panel.members}
+    coverage = external.target_coverage(name, panel_ids)
+    key_kind = external.SOURCES[name]["protein_key_kind"]
+
+    if key_kind == "gene_symbol":
+        caveat = ("keys often carry a construct or mutant annotation — JAK1(JH1domain-"
+                  "catalytic), PIK3CA(E542K) — and members are matched against the "
+                  "gene symbol before it, so a false here is an absence from the "
+                  "dataset, while a true can be a mutant or single-domain construct "
+                  "rather than the wild-type protein")
+    else:
+        caveat = ("members are matched against those keys by gene name, which cannot "
+                  f"match a {key_kind} even when the protein is in the dataset — a "
+                  "false here is a miss of the matching scheme, not proof of absence; "
+                  "resolving it needs a gene-to-accession mapping that this "
+                  "measurement deliberately does not invent")
+
+    return {
+        "protein_url": external.SOURCES[name]["protein_url"],
+        "protein_key_kind": key_kind,
+        "panel_ids": panel_ids,
+        "coverage": coverage,
+        "n_members": len(panel_ids),
+        "n_covered": sum(coverage.values()),
+        "target_coverage_note": f"{name} keys its protein list by {key_kind}; {caveat}.",
+    }
+
+
 def build_report(name: str, panel: PanelSpec) -> dict:
     """The whole measurement for one external dataset, as a plain dict.
 
-    Pure given a cached download: `ligand_frame` is the only call that can reach the
-    network, and `overlap` reads committed parquet only.
+    Pure given a cached download: `ligand_frame` and `_targets_block` are the only
+    calls that can reach the network, and `overlap` reads committed parquet only.
     """
     frame = external.ligand_frame(name)
     keys = set(frame["inchikey"])
@@ -163,6 +216,7 @@ def build_report(name: str, panel: PanelSpec) -> dict:
         "n_external": len(frame),
         "id_join": id_join,
         "id_join_note": id_join_note,
+        "targets": _targets_block(name),
         "populations": [
             _population_row(population, keys, panel)
             for population in overlap_mod.POPULATIONS
@@ -202,6 +256,15 @@ def print_report(report: dict) -> None:
     print(f"  {'matched by inchikey':24} "
           f"{_count(report['id_join']['n_matched_by_inchikey']):>12}")
     print(f"  {report['id_join_note']}")
+
+    targets = report["targets"]
+    present = [name for name, seen in targets["coverage"].items() if seen]
+    absent = [name for name, seen in targets["coverage"].items() if not seen]
+    print(f"\n  targets this repo models, in the {report['dataset']} protein list "
+          f"({targets['n_covered']} of {targets['n_members']})")
+    print(f"  {'present':24} {', '.join(present) or 'none'}")
+    print(f"  {'absent':24} {', '.join(absent) or 'none'}")
+    print(f"  {targets['target_coverage_note']}")
 
     print("\nHow to read this. `frac ext` is the full-key overlap over the external")
     print("molecules and `frac pop` is the same overlap over the population. Read both:")
