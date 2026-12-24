@@ -13,6 +13,9 @@ data/pi3k/
 data/library/
 data/ad_reference/
 
+# external benchmark ligand lists (cache of someone else's file, re-fetchable)
+data/external/
+
 # campaign definitions + round history (runtime state, per machine)
 data/registry/
 
