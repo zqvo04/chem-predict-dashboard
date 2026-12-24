@@ -56,6 +56,14 @@ from src.panels import PanelSpec, get_panel                        # noqa: E402
 COMMITTED_RELEASE = "ChEMBL_37"
 COMMITTED_RELEASE_RETRIEVED = "2026-07-28"
 
+# Anchored on the repository, not on the working directory: the report is a
+# measurement of *this* checkout's committed assets, and a run from a subdirectory
+# would otherwise write a second `assets/overlap/` tree instead of meeting the
+# refusal in `write_report`. Same hazard the fetcher's cache has, same fix.
+_ROOT = Path(__file__).resolve().parents[1]
+REPORT_DIR = _ROOT / "assets" / "overlap"
+SCRIPT = "scripts/external_overlap_audit.py"
+
 
 def _id_join(name: str, frame: pd.DataFrame) -> tuple[dict, str]:
     """`dataset_id` matches vs InChIKey matches against the evidence store.
@@ -103,6 +111,33 @@ def _id_join(name: str, frame: pd.DataFrame) -> tuple[dict, str]:
             caveat + f"ids joined against molecule.mol_chembl_id ({n_ids} non-null)")
 
 
+def _population_row(name: str, keys: set[str], panel: PanelSpec) -> dict:
+    """One population's counts, with the seal and the two fractions beside them.
+
+    `seal` is `POPULATIONS[name]` carried verbatim: it names the committed file and,
+    where there is one, the sealing script and G6. Without it the artifact publishes
+    a number whose population a reader cannot name without opening the source — the
+    CLAUDE.md section 5 test, word for word, and stdout does not travel with the JSON.
+
+    `n_population_rows` is `KeySet.n_rows`, so `sealed_negatives` (744 rows, ~414
+    molecules) can be checked against the file it comes from; the two differing is a
+    property of that population rather than noise.
+
+    `frac_population_seen` is the seal-side fraction of the same overlap. The
+    external-side fraction is the small one — KIBA against `sealed_negatives` is
+    0.1385 of KIBA but 0.691 of the seal — and publishing only the small one invites
+    exactly the misreading this report exists to prevent. No new measurement: both
+    operands are already in the row.
+    """
+    population = overlap_mod.population_keys(name, panel)
+    row = overlap_mod.overlap(keys, population)
+    row["seal"] = overlap_mod.POPULATIONS[name]
+    row["n_population_rows"] = population.n_rows
+    row["frac_population_seen"] = (
+        row["n_overlap_full"] / row["n_population"] if row["n_population"] else 0.0)
+    return row
+
+
 def build_report(name: str, panel: PanelSpec) -> dict:
     """The whole measurement for one external dataset, as a plain dict.
 
@@ -120,6 +155,7 @@ def build_report(name: str, panel: PanelSpec) -> dict:
         "committed_release": COMMITTED_RELEASE,
         "committed_release_retrieved": COMMITTED_RELEASE_RETRIEVED,
         "code_version": code_version(),
+        "script": SCRIPT,
         "measured_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "panel": panel.name,
         "n_rows_before_collapse": int(frame.attrs["n_rows_before_collapse"]),
@@ -128,7 +164,7 @@ def build_report(name: str, panel: PanelSpec) -> dict:
         "id_join": id_join,
         "id_join_note": id_join_note,
         "populations": [
-            overlap_mod.overlap(keys, overlap_mod.population_keys(population, panel))
+            _population_row(population, keys, panel)
             for population in overlap_mod.POPULATIONS
         ],
     }
@@ -149,12 +185,13 @@ def print_report(report: dict) -> None:
           f"{report['n_rows_before_collapse']} parseable rows, "
           f"{report['n_unparsed']} unparsed")
 
-    print(f"\n  {'population':24} {'n_population':>12} {'full':>8} {'skeleton':>9} "
-          f"{'frac seen':>10}")
+    print(f"\n  {'population':23} {'n_pop':>8} {'full':>6} {'skel':>6} "
+          f"{'frac ext':>9} {'frac pop':>9} {'unparsed':>8}")
     for row in report["populations"]:
-        print(f"  {row['population']:24} {row['n_population']:>12} "
-              f"{row['n_overlap_full']:>8} {row['n_overlap_skeleton']:>9} "
-              f"{row['frac_external_seen']:>10.4f}")
+        print(f"  {row['population']:23} {row['n_population']:>8} "
+              f"{row['n_overlap_full']:>6} {row['n_overlap_skeleton']:>6} "
+              f"{row['frac_external_seen']:>9.4f} {row['frac_population_seen']:>9.4f} "
+              f"{row['n_unparsed']:>8}")
 
     def _count(value: object) -> str:
         return str(value) if value is not None else "not checked"
@@ -166,11 +203,16 @@ def print_report(report: dict) -> None:
           f"{_count(report['id_join']['n_matched_by_inchikey']):>12}")
     print(f"  {report['id_join_note']}")
 
-    print("\nHow to read this. `frac seen` is the full-key overlap over the external")
-    print("molecules; the **skeleton** column is the leakage-relevant one, because the")
-    print("deployed fingerprint (ECFP4, chirality off) cannot tell enantiomers apart")
-    print("(STATE section 3d) — a model has effectively seen the mirror image of every")
-    print("molecule it trained on. Overlap with a **sealed** population")
+    print("\nHow to read this. `frac ext` is the full-key overlap over the external")
+    print("molecules and `frac pop` is the same overlap over the population. Read both:")
+    print("the seal-side fraction says how much of a sealed population this dataset")
+    print("contains, and it can be far the larger of the two. `unparsed` is the")
+    print("population's own un-keyable rows, counted not dropped, so an understated")
+    print("`n_pop` is visible here rather than silent. The **skeleton** column is the")
+    print("leakage-relevant one, because the deployed fingerprint (ECFP4, chirality")
+    print("off) cannot tell enantiomers apart (STATE section 3d) — a model has")
+    print("effectively seen the mirror image of every molecule it trained on.")
+    print("Overlap with a **sealed** population")
     print("(eval_split_eval, sealed_negatives, measured_negatives_eval, all G6")
     print("scoring-only) is the number that decides whether D1 may use this dataset at")
     print("all: a benchmark that sits inside the sealed evaluation population cannot")
@@ -208,7 +250,7 @@ def main(argv: list[str]) -> None:
 
     report = build_report(name, panel)
     print_report(report)
-    write_report(report, Path("assets") / "overlap" / f"{name}.json")
+    write_report(report, REPORT_DIR / f"{name}.json")
 
 
 if __name__ == "__main__":
