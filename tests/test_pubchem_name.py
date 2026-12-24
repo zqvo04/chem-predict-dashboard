@@ -57,8 +57,11 @@ def test_a_transport_failure_is_not_reported_as_an_unknown_name(monkeypatch):
         pc.resolve_name("ruxolitinib")
 
 
-# The one test in the suite that may reach a real service; tests/conftest.py fails
-# any other test that gets as far as requests.get.
+# Deliberately reaches a real service, which is what the marker declares;
+# tests/conftest.py fails any *unmarked* test that gets as far as requests.get. Grep
+# the marker for the current list of such tests rather than trusting a count written
+# here — conftest.py says so for the same reason, and the count written here was
+# already wrong once.
 @pytest.mark.live_network
 def test_live_name_lookup():
     try:

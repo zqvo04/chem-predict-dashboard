@@ -86,9 +86,18 @@ def _id_join(name: str, frame: pd.DataFrame) -> tuple[dict, str]:
         caveat = (f"{name} ids are {external.SOURCES[name]['id_kind']}, not ChEMBL ids, "
                   "so an id-level match is impossible by construction; ")
 
+    # The store is gitignored, so without this clause `n_matched_by_inchikey` reads
+    # as a number off an unreproducible local file. It is not: the store rebuilds
+    # from the committed evidence export, and naming the command is what lets a
+    # reader get the same population rather than take the figure on trust
+    # (CLAUDE.md §5 — population, seal, script).
+    restore = ("; the store is gitignored but rebuilds from the committed evidence "
+               "export with `python -m src.data.db --restore` (STATE 부록), so the "
+               "InChIKey side is reproducible")
+
     if not db.exists():
         return ({"n_matched_by_dataset_id": None, "n_matched_by_inchikey": None},
-                caveat + "store absent — not checked")
+                caveat + "store absent — not checked" + restore)
 
     with db.session(read_only=True, announce=False) as con:
         n_ids = con.execute(
@@ -107,11 +116,12 @@ def _id_join(name: str, frame: pd.DataFrame) -> tuple[dict, str]:
     if n_ids == 0:
         return ({"n_matched_by_dataset_id": None, "n_matched_by_inchikey": n_by_key},
                 caveat + "store's mol_chembl_id column is entirely NULL — "
-                "id side not checked")
+                "id side not checked" + restore)
 
     return ({"n_matched_by_dataset_id": len(set(frame["dataset_id"]) & stored_ids),
              "n_matched_by_inchikey": n_by_key},
-            caveat + f"ids joined against molecule.mol_chembl_id ({n_ids} non-null)")
+            caveat + f"ids joined against molecule.mol_chembl_id ({n_ids} non-null)"
+            + restore)
 
 
 def _population_row(name: str, keys: set[str], panel: PanelSpec) -> dict:
@@ -184,7 +194,7 @@ def _targets_block(name: str) -> dict:
             "would answer for one of them while counting both. Key the coverage by "
             "panel before re-running.")
 
-    matched = external.target_matches(name, panel_ids)
+    matched, protein_sha256 = external.target_matches(name, panel_ids)
     coverage = {member: bool(keys) for member, keys in matched.items()}
     key_kind = external.SOURCES[name]["protein_key_kind"]
 
@@ -206,6 +216,7 @@ def _targets_block(name: str) -> dict:
 
     return {
         "protein_url": external.SOURCES[name]["protein_url"],
+        "protein_sha256": protein_sha256,
         "protein_key_kind": key_kind,
         "panel_ids": panel_ids,
         "coverage": coverage,
@@ -229,6 +240,13 @@ def build_report(name: str, panel: PanelSpec) -> dict:
     return {
         "dataset": name,
         "source_url": external.SOURCES[name]["url"],
+        # The commit as its own field rather than only inside the URL: a reader
+        # should see which state of DeepDTA this is without parsing a path, and the
+        # digest is of the bytes that URL served, taken before anything parsed them
+        # (src/data/external.py). Together they are what `source_url` alone was not —
+        # a name for the external population that cannot move under the numbers.
+        "source_commit": external.SOURCES[name]["commit"],
+        "source_sha256": frame.attrs["sha256"],
         "id_kind": external.SOURCES[name]["id_kind"],
         "committed_release": COMMITTED_RELEASE,
         "committed_release_retrieved": COMMITTED_RELEASE_RETRIEVED,
@@ -255,6 +273,9 @@ def print_report(report: dict) -> None:
     print(f"D0 — {report['dataset']} against this repo's committed populations, by InChIKey")
     print("=" * 78)
     print(f"  external     {report['source_url']}")
+    print(f"  commit       {report['source_commit']}")
+    print(f"  ligand sha   {report['source_sha256']}")
+    print(f"  protein sha  {report['targets']['protein_sha256']}")
     print(f"  ids          {report['id_kind']}")
     print(f"  committed    {report['committed_release']}, "
           f"retrieved {report['committed_release_retrieved']}")
@@ -265,10 +286,11 @@ def print_report(report: dict) -> None:
           f"{report['n_unparsed']} unparsed")
 
     print(f"\n  {'population':23} {'n_pop':>8} {'full':>6} {'skel':>6} "
-          f"{'frac ext':>9} {'frac pop':>9} {'unparsed':>8}")
+          f"{'n_raw':>8} {'raw':>6} {'frac ext':>9} {'frac pop':>9} {'unparsed':>8}")
     for row in report["populations"]:
         print(f"  {row['population']:23} {row['n_population']:>8} "
               f"{row['n_overlap_full']:>6} {row['n_overlap_skeleton']:>6} "
+              f"{row['n_population_raw']:>8} {row['n_overlap_full_raw']:>6} "
               f"{row['frac_external_seen']:>9.4f} {row['frac_population_seen']:>9.4f} "
               f"{row['n_unparsed']:>8}")
 
@@ -302,7 +324,11 @@ def print_report(report: dict) -> None:
     print("the seal-side fraction says how much of a sealed population this dataset")
     print("contains, and it can be far the larger of the two. `unparsed` is the")
     print("population's own un-keyable rows, counted not dropped, so an understated")
-    print("`n_pop` is visible here rather than silent. The **skeleton** column is the")
+    print("`n_pop` is visible here rather than silent. `n_raw` and `raw` are the same")
+    print("population size and full-key overlap taken against the keys a naive join on")
+    print("the committed `smi` column would produce, since those SMILES are ~0.5 %")
+    print("un-standardised — reported, never matched on; which of the two is larger is")
+    print("a finding about provenance. The **skeleton** column is the")
     print("leakage-relevant one, because the deployed fingerprint (ECFP4, chirality")
     print("off) cannot tell enantiomers apart (STATE section 3d) — a model has")
     print("effectively seen the mirror image of every molecule it trained on.")
@@ -329,8 +355,22 @@ def _dirty_paths() -> list[str]:
         ["git", "status", "--porcelain"],
         cwd=_ROOT, capture_output=True, text=True, check=True)
     prefix = f"{REPORT_DIR.relative_to(_ROOT).as_posix()}/"
+
+    def _is_report(line: str) -> bool:
+        """Does this porcelain line name only files under the reports directory?
+
+        Matched against the **path field**, not against the whole line. A substring
+        test drops any line that merely contains `assets/overlap/` somewhere — a
+        rename whose other side is a report, or an unrelated path such as
+        `docs/assets/overlap/notes.md` — and a dropped line is a dirty file the
+        report would then be stamped over. Porcelain writes a rename as
+        `R  old -> new`; both sides have to be reports for the line to be one.
+        """
+        return all(part.strip().strip('"').startswith(prefix)
+                   for part in line[3:].split(" -> "))
+
     return [line for line in completed.stdout.splitlines()
-            if line.strip() and prefix not in line]
+            if line.strip() and not _is_report(line)]
 
 
 def write_report(report: dict, path: Path) -> None:

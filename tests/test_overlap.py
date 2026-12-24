@@ -68,3 +68,22 @@ def test_every_population_name_has_a_description():
 def test_population_keys_reads_the_committed_sealed_negatives():
     ks = overlap_mod.population_keys("sealed_negatives", get_panel("jak"))
     assert ks.n_rows == 744 and len(ks.standardised) > 0
+
+
+def test_overlap_publishes_the_raw_key_counts_beside_the_standardised_ones():
+    """Both halves of `KeySet` are reported; only the standardised half is matched.
+
+    `_raw_key` runs over every row of every population, and a value computed for
+    every row and published nowhere is a claim nobody can check — the committed
+    SMILES are ~0.5 % un-standardised, so which of the two keys overlaps more is a
+    finding about provenance. The salt stands for exactly that disagreement: its raw
+    key is in `raw` only, so the raw overlap sees it and the matched overlap does not.
+    """
+    salt = overlap_mod._keys_from_smiles(["CC(=O)O.[Na+]"])
+    raw_only, = salt.raw
+    pop = overlap_mod.KeySet("t", 1, salt.raw, salt.standardised, 0)
+    out = overlap_mod.overlap({raw_only}, pop)
+
+    assert out["n_population_raw"] == len(salt.raw)
+    assert out["n_overlap_full_raw"] == 1
+    assert out["n_overlap_full"] == 0            # matching is still on standardised

@@ -38,11 +38,12 @@ def _stub_frame(name: str, root=None) -> pd.DataFrame:
         "smi": ["CC(C)Cc1ccc(cc1)C(C)C(=O)O", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"],
         "inchikey": ["HEFNNWSXXWATRW-UHFFFAOYSA-N", "RYYVLZVUVIJVGH-UHFFFAOYSA-N"],
     })
-    frame.attrs = {"n_rows_before_collapse": 2, "n_unparsed": 0}
+    frame.attrs = {"n_rows_before_collapse": 2, "n_unparsed": 0,
+                   "sha256": "0" * 64}
     return frame
 
 
-def _stub_matches(name: str, panel_ids, root=None) -> dict[str, list[str]]:
+def _stub_matches(name: str, panel_ids, root=None) -> tuple[dict[str, list[str]], str]:
     """Stand-in for `external.target_matches`: one key list per member, shape only.
 
     Which members come back matched is this stub's invention — the JAK members, each
@@ -50,8 +51,8 @@ def _stub_matches(name: str, panel_ids, root=None) -> dict[str, list[str]]:
     is a construct and an absent one — and says nothing about what either dataset
     contains. The real answer is a protein-list fetch.
     """
-    return {member: ([f"{member}(JH1domain-catalytic)"] if member.startswith("JAK")
-                     else []) for member in panel_ids}
+    return ({member: ([f"{member}(JH1domain-catalytic)"] if member.startswith("JAK")
+                      else []) for member in panel_ids}, "1" * 64)
 
 
 def test_write_report_refuses_to_overwrite(tmp_path, monkeypatch):
@@ -188,3 +189,66 @@ def test_two_panels_sharing_a_member_name_refuse_rather_than_merge(monkeypatch):
 
     with pytest.raises(SystemExit, match="share a member name"):
         audit._targets_block("davis")
+
+
+def test_the_dirty_check_anchors_on_the_path_not_on_the_line(monkeypatch):
+    """A substring test drops lines it has no business dropping.
+
+    Both of these contain `assets/overlap/` and neither is a report: a rename whose
+    source side is a report but whose destination is not, and a path that merely has
+    the directory inside it. Dropping either leaves a dirty file that the report would
+    then be stamped over, which is the one thing the refusal exists to stop.
+    """
+    porcelain = ("R  assets/overlap/davis.json -> docs/davis.json\n"
+                 " M docs/assets/overlap/notes.md\n"
+                 "R  assets/overlap/davis.json -> assets/overlap/old.json\n"
+                 " M assets/overlap/kiba.json\n")
+    monkeypatch.setattr(
+        audit.subprocess, "run",
+        lambda *a, **k: SimpleNamespace(stdout=porcelain, returncode=0))
+    assert audit._dirty_paths() == [
+        "R  assets/overlap/davis.json -> docs/davis.json",
+        " M docs/assets/overlap/notes.md",
+    ]
+
+
+def test_report_names_the_external_bytes_by_commit_and_digest(monkeypatch):
+    """`master` moves, so a URL alone does not name the population a number came from.
+
+    The committed half of this report already meets the CLAUDE.md §5 test — release,
+    committed parquet, named seal script. The external half did not: the commit and
+    the two payload digests are what make it checkable, and the commit is its own
+    field so a reader does not have to parse it out of a path.
+    """
+    monkeypatch.setattr(audit.external, "ligand_frame", _stub_frame)
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
+    # The populations are not what this test is about, and re-keying the 38,594-row
+    # library for a field that never touches it is minutes of RDKit per run.
+    monkeypatch.setattr(audit, "_population_row",
+                        lambda name, keys, panel: {"population": name})
+    report = audit.build_report("davis", get_panel("jak"))
+
+    assert report["source_commit"] == audit.external.DEEPDTA_COMMIT
+    assert report["source_commit"] in report["source_url"]
+    assert report["source_sha256"] == _stub_frame("davis").attrs["sha256"]
+    assert report["targets"]["protein_sha256"] == _stub_matches("davis", {})[1]
+
+
+def test_every_population_row_publishes_the_raw_key_figures(monkeypatch):
+    """`KeySet.raw` is computed for every row of every population; it has to be read.
+
+    The committed SMILES are ~0.5 % un-standardised, so the raw-derived and
+    standardised-derived keys disagree and which overlaps more is a finding about
+    provenance. Publishing neither left half the engine's work producing a value only
+    the tests could see. The matching still goes through `standardised` —
+    tests/test_overlap.py pins that, and this row is about the unused half.
+    """
+    # One real population, not a whole report: `sealed_negatives` is 744 committed
+    # rows against the library's 38,594, and the row is built by the same function
+    # for every population in the report.
+    row = audit._population_row("sealed_negatives", {"HEFNNWSXXWATRW-UHFFFAOYSA-N"},
+                                get_panel("jak"))
+
+    assert row["n_population_raw"] > 0
+    assert row["n_overlap_full_raw"] == 0        # ibuprofen is not a sealed negative
+    assert {"n_population_raw", "n_overlap_full_raw"} <= set(row)

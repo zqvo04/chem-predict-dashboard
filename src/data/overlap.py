@@ -198,6 +198,13 @@ def overlap(external: set[str], population: KeySet) -> dict:
     means anything. `n_overlap_skeleton` repeats the count on 14-character skeleton
     blocks, where an enantiomer of a seen molecule counts as seen — that is the
     leakage-relevant number for an ECFP4 model, and it is always >= the full-key one.
+
+    `n_population_raw` and `n_overlap_full_raw` are the same two counts taken against
+    `population.raw` — the keys a naive join on the committed `smi` column would
+    produce. They are reported, never matched on: the module docstring says which of
+    the two overlaps more is a finding about provenance, and a figure computed for
+    every row of every population and published nowhere is a claim nobody can check.
+    The matched number stays the standardised one.
     """
     pop_keys = population.standardised
     n_external = len(external)
@@ -207,8 +214,10 @@ def overlap(external: set[str], population: KeySet) -> dict:
     return {
         "population": population.name,
         "n_population": len(pop_keys),
+        "n_population_raw": len(population.raw),
         "n_external": n_external,
         "n_overlap_full": n_overlap_full,
+        "n_overlap_full_raw": len(external & population.raw),
         "n_overlap_skeleton": n_overlap_skeleton,
         "frac_external_seen": (n_overlap_full / n_external) if n_external else 0.0,
         "n_unparsed": population.n_unparsed,

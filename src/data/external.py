@@ -41,6 +41,19 @@ are separable steps. It is a cache of someone else's file, rebuildable by deleti
 which is why it sits with `data/cache/` in `.gitignore` rather than under `assets/`.
 Nothing here writes under `assets/`.
 
+**The external population is named by a commit and a digest, not by a moving ref.**
+`master` moves, so every URL in `SOURCES` names DeepDTA commit `DEEPDTA_COMMIT`
+instead, and `_download` returns the raw bytes so that `_cached_payload` can take a
+sha256 of *what was served* before anything parses it. The digest is stored in the
+cache file beside the payload, which is the ordering that matters: digesting the
+cache instead would record a number no reader can reproduce from the URL. The
+write-back is `json.dumps`, and Davis's file ends in a newline that `json.dumps` does
+not reproduce — 5,306 bytes served against 5,305 cached — so a cache-side digest
+would differ from the source's for Davis and agree for KIBA, whose file has no
+trailing newline to lose. Both payloads parse to the same data; only the digest would
+have lied. A cache written before the digest existed therefore refuses to be read
+rather than reporting no digest: delete it and re-fetch.
+
 **Identity is InChIKey.** `ligand_frame` maps `inchikey_of` over the SMILES and
 collapses on the result. KIBA is keyed by ChEMBL id, and a salt and its parent carry
 two ids and one InChIKey — collapsing before any join is what makes a count of the
@@ -50,6 +63,7 @@ external set and so overstates the share of it this repo has never seen.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -58,14 +72,24 @@ import requests
 
 from src.standardize import inchikey_of
 
+# The DeepDTA commit the four files below are read at. Pinned rather than `master`,
+# which moves: every number either report publishes rests on these bytes, so the
+# population has to be nameable by something that cannot change under it. Resolved
+# with `git ls-remote https://github.com/hkmztrk/deepdta` on 2026-12-24.
+DEEPDTA_COMMIT = "a546a8433a6822e958f36171c4356ad6f414d623"
+_RAW = f"https://raw.githubusercontent.com/hkmztrk/DeepDTA/{DEEPDTA_COMMIT}/data"
+
 # Dataset name -> where it comes from and what its keys are. Reachability and byte
-# counts checked 2026-12-24; the ligand files are plain JSON `{id: canonical SMILES}`
-# and the protein files plain JSON `{protein key: sequence}` (davis 355,211 bytes,
-# kiba 170,137 bytes).
+# counts checked 2026-12-24 at the pinned commit; the ligand files are plain JSON
+# `{id: canonical SMILES}` (davis 5,306 bytes, kiba 165,908 bytes) and the protein
+# files plain JSON `{protein key: sequence}` (davis 355,211 bytes, kiba 170,137
+# bytes). The digest of each payload travels in the report, not here: a byte count is
+# not an identity.
 SOURCES: dict[str, dict] = {
     "davis": {
-        "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/ligands_can.txt",
-        "protein_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/proteins.txt",
+        "url": f"{_RAW}/davis/ligands_can.txt",
+        "protein_url": f"{_RAW}/davis/proteins.txt",
+        "commit": DEEPDTA_COMMIT,
         "id_kind": "pubchem_cid",
         "protein_key_kind": "gene_symbol",
         "note": (
@@ -76,8 +100,9 @@ SOURCES: dict[str, dict] = {
         ),
     },
     "kiba": {
-        "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/kiba/ligands_can.txt",
-        "protein_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/kiba/proteins.txt",
+        "url": f"{_RAW}/kiba/ligands_can.txt",
+        "protein_url": f"{_RAW}/kiba/proteins.txt",
+        "commit": DEEPDTA_COMMIT,
         "id_kind": "chembl_id",
         "protein_key_kind": "uniprot_accession",
         "note": (
@@ -89,50 +114,70 @@ SOURCES: dict[str, dict] = {
 }
 
 
-def _download(url: str) -> dict:
-    """Fetch one ligand file and parse it as JSON. The only network call in the repo's src.
+def _download(url: str) -> bytes:
+    """Fetch one file and return its raw bytes. The only network call in the repo's src.
 
     This is a seam as much as a function: every test replaces it, which is how the
     suite stays offline. Keep it free of any logic worth testing.
+
+    Bytes rather than a parsed mapping so that the caller can digest exactly what the
+    URL served, before any parse or re-serialisation has had a chance to move a byte.
     """
     response = requests.get(url, timeout=60)
     response.raise_for_status()
-    return json.loads(response.text)
+    return response.content
 
 
-def _cached_payload(name: str, url: str, cache: Path, kind: str) -> dict:
-    """One JSON mapping for `name`, from the cache or the network, or a refusal.
+def _cached_payload(name: str, url: str, cache: Path, kind: str) -> tuple[dict, str]:
+    """One JSON mapping and the sha256 of the bytes it came from, or a refusal.
 
     Both fetchers share this body rather than each carrying its own copy, because the
     refusals below are the point of it: two near-identical validations are two
     validations that can drift, and the one that drifted would let an empty set in
     through its own door. `kind` only names the file in the message.
+
+    The cache file is an envelope, `{"sha256": ..., "payload": ...}`, so a cached run
+    reports the digest the downloading run took of the served bytes rather than a
+    digest of the cache's own re-serialisation — those differ for Davis by one
+    trailing newline. A cache that is not an envelope is refused by name and path:
+    reporting "no digest" for a population every published number rests on is the
+    thing this field exists to prevent.
     """
     cached = cache.exists()
     if cached:
         origin = f"cached {kind} at {cache}"
         try:
-            payload = json.loads(cache.read_text())
+            envelope = json.loads(cache.read_text())
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise RuntimeError(
                 f"{name}: {origin} cannot be read back as JSON ({exc}); "
                 "delete it and re-fetch"
             ) from exc
+        if not isinstance(envelope, dict) or not envelope:
+            raise RuntimeError(f"{name}: {origin} is empty or not a mapping")
+        if set(envelope) != {"sha256", "payload"}:
+            raise RuntimeError(
+                f"{name}: {origin} is not this module's cache envelope — it carries no "
+                "sha256 of the bytes it came from, so a report written from it could "
+                "not name the payload it measured; delete it and re-fetch")
+        payload, digest = envelope["payload"], envelope["sha256"]
     else:
         origin = f"downloaded {kind}"
-        payload = _download(url)
+        raw = _download(url)
+        digest = hashlib.sha256(raw).hexdigest()
+        payload = json.loads(raw)
 
     if not isinstance(payload, dict) or not payload:
         raise RuntimeError(f"{name}: {origin} is empty or not a mapping")
 
     if not cached:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(payload))
-    return payload
+        cache.write_text(json.dumps({"sha256": digest, "payload": payload}))
+    return payload, digest
 
 
-def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
-    """Raw `{dataset id: SMILES}` for one dataset, from the cache or the network.
+def fetch_ligands(name: str, root: Path | None = None) -> tuple[dict[str, str], str]:
+    """Raw `{dataset id: SMILES}` and its payload digest, from the cache or the network.
 
     Raises RuntimeError when `name` is not a known dataset, and when the payload is
     not a non-empty dict. The empty case is a refusal on purpose: zero overlap is the
@@ -160,8 +205,8 @@ def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
     return _cached_payload(name, SOURCES[name]["url"], cache, "ligand list")
 
 
-def fetch_proteins(name: str, root: Path | None = None) -> dict[str, str]:
-    """Raw `{protein key: sequence}` for one dataset, from the cache or the network.
+def fetch_proteins(name: str, root: Path | None = None) -> tuple[dict[str, str], str]:
+    """Raw `{protein key: sequence}` and its payload digest, from the cache or the network.
 
     Same cache-then-download shape as `fetch_ligands`, down to the refusals, and for
     a sharper reason: an empty or unreadable protein list would make *every* target
@@ -181,8 +226,13 @@ def fetch_proteins(name: str, root: Path | None = None) -> dict[str, str]:
 
 def target_matches(
     name: str, panel_ids: dict[str, str], root: Path | None = None
-) -> dict[str, list[str]]:
-    """Which of this dataset's protein keys each panel member matched, in list order.
+) -> tuple[dict[str, list[str]], str]:
+    """Which of this dataset's protein keys each panel member matched, and the digest.
+
+    The sha256 of the protein payload travels out beside the matches because the
+    report has to name the bytes this answer was read from, and this is the only call
+    that reads them — asking `fetch_proteins` again for the digest would be a second
+    read of a file whose first read is what produced the booleans.
 
     The keys are the evidence a bare boolean cannot carry, and for this measurement
     they are the difference between a fact and a hedge: Davis holds JAK2 and JAK3
@@ -224,13 +274,14 @@ def target_matches(
     `root` is passed through to `fetch_proteins`, and a test that does not pass one
     reads whatever the audit last cached under the working directory.
     """
+    proteins, digest = fetch_proteins(name, root=root)
     matched: dict[str, list[str]] = {member: [] for member in panel_ids}
     folded = {member.casefold(): member for member in panel_ids}
-    for key in fetch_proteins(name, root=root):
+    for key in proteins:
         member = folded.get(key.split("(")[0].casefold())
         if member is not None:
             matched[member].append(key)
-    return matched
+    return matched, digest
 
 
 def target_coverage(
@@ -243,24 +294,25 @@ def target_coverage(
     claim its reader cannot check. Every caveat on reading these is on that function;
     an empty list, and so a `False`, is not by itself proof of absence.
     """
-    return {member: bool(keys)
-            for member, keys in target_matches(name, panel_ids, root=root).items()}
+    matched, _ = target_matches(name, panel_ids, root=root)
+    return {member: bool(keys) for member, keys in matched.items()}
 
 
 def ligand_frame(name: str, root: Path | None = None) -> pd.DataFrame:
     """One row per external molecule: `dataset_id`, `smi`, `inchikey`.
 
-    The frame's `attrs` carry the two numbers a report cannot be written without:
-    `n_unparsed`, the molecules whose SMILES gave no InChIKey, and
+    The frame's `attrs` carry the three things a report cannot be written without:
+    `n_unparsed`, the molecules whose SMILES gave no InChIKey,
     `n_rows_before_collapse`, the parseable rows before duplicate keys were
-    collapsed. `len(frame)` is then molecules, and the difference against the
-    payload's size is accounted for rather than lost.
+    collapsed, and `sha256`, the digest of the served bytes these rows were parsed
+    from. `len(frame)` is then molecules, and the difference against the payload's
+    size is accounted for rather than lost.
 
     `attrs` is assigned to the final object on purpose. pandas does not promise that
     `attrs` survives `drop_duplicates`, so building the frame, filtering it, collapsing
     it and only then setting `attrs` is the order that is correct either way.
     """
-    payload = fetch_ligands(name, root=root)
+    payload, digest = fetch_ligands(name, root=root)
     frame = pd.DataFrame(
         {"dataset_id": list(payload), "smi": list(payload.values())}
     )
@@ -274,5 +326,6 @@ def ligand_frame(name: str, root: Path | None = None) -> pd.DataFrame:
     collapsed.attrs = {
         "n_rows_before_collapse": n_rows_before_collapse,
         "n_unparsed": n_unparsed,
+        "sha256": digest,
     }
     return collapsed
