@@ -4,9 +4,9 @@
   "id_kind": "pubchem_cid",
   "committed_release": "ChEMBL_37",
   "committed_release_retrieved": "2026-07-28",
-  "code_version": "da16276",
+  "code_version": "3628c7e",
   "script": "scripts/external_overlap_audit.py",
-  "measured_utc": "2026-12-24T17:21:35+00:00",
+  "measured_utc": "2026-12-24T17:43:21+00:00",
   "panel": "jak",
   "n_rows_before_collapse": 68,
   "n_unparsed": 0,
@@ -37,9 +37,42 @@
       "PIK3CB": true,
       "PIK3CG": true
     },
+    "matched_keys": {
+      "JAK1": [
+        "JAK1(JH1domain-catalytic)",
+        "JAK1(JH2domain-pseudokinase)"
+      ],
+      "JAK2": [
+        "JAK2(JH1domain-catalytic)"
+      ],
+      "JAK3": [
+        "JAK3(JH1domain-catalytic)"
+      ],
+      "PIK3CD": [
+        "PIK3CD"
+      ],
+      "PIK3CA": [
+        "PIK3CA",
+        "PIK3CA(C420R)",
+        "PIK3CA(E542K)",
+        "PIK3CA(E545A)",
+        "PIK3CA(E545K)",
+        "PIK3CA(H1047L)",
+        "PIK3CA(H1047Y)",
+        "PIK3CA(I800L)",
+        "PIK3CA(M1043I)",
+        "PIK3CA(Q546K)"
+      ],
+      "PIK3CB": [
+        "PIK3CB"
+      ],
+      "PIK3CG": [
+        "PIK3CG"
+      ]
+    },
     "n_members": 7,
     "n_covered": 7,
-    "target_coverage_note": "davis keys its protein list by gene_symbol; keys often carry a construct or mutant annotation \u2014 JAK1(JH1domain-catalytic), PIK3CA(E542K) \u2014 and members are matched against the gene symbol before it, so a false here is an absence from the dataset, while a true can be a mutant or single-domain construct rather than the wild-type protein."
+    "target_coverage_note": "davis keys its protein list by gene_symbol; keys carry the construct assayed, not the protein \u2014 JAK1(JH1domain-catalytic), PIK3CA(E542K) \u2014 and members are matched against the gene symbol before that annotation, so a false here is an absence from the dataset and `matched_keys` says which constructs each true stands on."
   },
   "populations": [
     {
