@@ -99,7 +99,7 @@ git commit -m "Give molecular identity one definition"
 - Test: `tests/test_overlap.py`
 
 **Interfaces:**
-- Consumes: `inchikey_of` (Task 1), `PanelSpec` / `get_panel` (`src/panels.py`), `src.data.db` (optional, for the store population).
+- Consumes: `inchikey_of` (Task 1), `PanelSpec` / `get_panel` (`src/panels.py`). **Not** `src.data.db`: `POPULATIONS` holds exactly the eight committed-parquet populations named in Step 3 and no store entry, so Task 4's equality assertion on the report's population set cannot depend on whether duckdb and the store are present. The store appears in this plan only in Task 4's id join, where it is already optional.
 - Produces:
   - `POPULATIONS: dict[str, str]` — report name → one-line description of what it is and what seals it.
   - `KeySet` — dataclass, fields in this order: `name: str`, `n_rows: int`, `raw: set[str]`, `standardised: set[str]`, `n_unparsed: int`.
@@ -301,9 +301,14 @@ Run: `git diff --stat -- assets/jak assets/models assets/library assets/evidence
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/external_overlap_audit.py tests/test_external_overlap_audit.py assets/overlap/
+git add scripts/external_overlap_audit.py tests/test_external_overlap_audit.py
 git commit -m "Report how much of Davis and KIBA this repo has already seen"
 ```
+
+`assets/overlap/*.json` is **generated but not committed here.** The committed
+report lands once, in Task 5, with the target-coverage block in it: a report
+committed now and replaced next task would put a knowingly incomplete
+measurement in git history, and in this repo a committed number is a claim.
 
 ---
 
@@ -339,7 +344,7 @@ Expected: FAIL, `target_coverage` not defined.
 
 - [ ] **Step 4: Print it in the audit and re-run both datasets**
 
-Add a `targets` block to the report and a line to the printed table. Delete the two stale JSON files first (the refusal in Task 4 is deliberate), then re-run both.
+Add a `targets` block to the report and a line to the printed table. Delete the two JSON files Task 4 generated — they are untracked scratch, and the overwrite refusal is deliberate — then re-run both, and commit the JSON here.
 
 Run: `rm assets/overlap/davis.json assets/overlap/kiba.json && python scripts/external_overlap_audit.py davis && python scripts/external_overlap_audit.py kiba`
 Expected: both tables carry a target-coverage line for JAK1/JAK2/JAK3 and the four PI3K members.
