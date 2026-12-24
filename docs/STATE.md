@@ -42,7 +42,7 @@
 | 층 | 내용 | 상태 |
 |---|---|---|
 | (a) 커밋된 자산 | `assets/jak/`, `assets/models/jak/`, `assets/library/`, `assets/evidence/` | 완전. 오프라인 부팅 가능 |
-| (b) 자산을 **읽는** 코드 | `funnel`, `conformal`, `applicability`, `deep_dive`, `app.py` | **268 통과 · 1 실패 · 3 skip** (2026-12-24, §15f). 이전 판 "218 테스트 통과"를 대체한다 — 테스트가 늘었고 실패 1건은 상태 의존 스모크다 |
+| (b) 자산을 **읽는** 코드 | `funnel`, `conformal`, `applicability`, `deep_dive`, `app.py` | **268 통과 · 1 실패 · 3 skip** (2026-12-24, §15f). 이전 판 "218 테스트 통과"를 대체한다 — 테스트가 늘었고 실패 1건은 상태 의존 스모크다. 그 뒤 이 브랜치가 테스트를 더해 지금은 **301 통과 · 1 실패 · 1 skip**이다(§16) |
 | (c) 자산을 **만드는** 코드 | `data/library`, `data/negatives`, `scripts/*audit*`, `reproduce.sh` | **2026-08-03 수리됨** (아래) |
 
 ### 1a. 생산 경로 두 곳이 부러져 있었다 — 수리 완료
@@ -1072,6 +1072,9 @@ D1은 거기서 멈춘다**(CLAUDE.md §5).
 **측정 방식.** 동일성은 **InChIKey**다 — SMILES도 ChEMBL id도 아니다(§13a의 3·5개 드리프트).
 전체 키(full)와 14자 골격 블록(skeleton) 둘 다 센다. 입체이성질체는 골격만 같고 전체 키는
 다르므로 누출 관점의 겹침은 골격 쪽이고, 중복 제거가 원하는 것은 전체 키 쪽이다(§3d).
+**단, 아래 두 표의 비율 열 둘("외부 중 본 비율"·"모집단 중 본 비율")은 모두 전체 키 기준이다**
+— 골격 기준으로 세면 더 커진다(KIBA × `sealed_negatives`는 290 / 414 = 70.0 %). 비율이
+골격 쪽보다 작게 나오는 방향이므로 과장되는 쪽은 아니지만, 69.1 %를 골격 수치로 읽으면 안 된다.
 
 측정일 **2026-12-24** · 코드 `9199009` · 스크립트 `scripts/external_overlap_audit.py` ·
 커밋된 쪽 릴리스 **ChEMBL_37 (2026-07-28 fetch)**. 외부 쪽은 DeepDTA 저장소의
@@ -1079,8 +1082,10 @@ D1은 거기서 멈춘다**(CLAUDE.md §5).
 리포트 원본은 `assets/overlap/davis.json` · `assets/overlap/kiba.json`.
 
 **스위트.** 이 측정 시점의 `python -m pytest tests/ -q`는 **301 passed · 1 failed · 1 skipped**
-(수집 303). 실패 1건은 §15f의 그 상태 의존 테스트로 깨끗한 체크아웃에서는 항상 실패하며
-D0와 무관하다. 건너뛴 1건은 PubChem에 닿지 못할 때 스스로 건너뛰는
+(수집 303). **§15f의 "268 passed · 1 failed · 3 skipped"와 부록의 "272 수집"을 대체한다** —
+그 수치가 틀렸던 것이 아니라 이 브랜치가 테스트를 더했기 때문이며, §15f는 그 시점의 기록이므로
+숫자를 고치지 않고 그대로 둔다. 실패 1건은 §15f의 그 상태 의존 테스트로, 깨끗한 체크아웃에서는
+항상 실패하며 D0와 무관하다. 건너뛴 1건은 PubChem에 닿지 못할 때 스스로 건너뛰는
 `tests/test_pubchem_name.py::test_live_name_lookup`이다.
 
 ### 16a. Davis — 외부 68분자 (행 68 → 고유 키 68, 파싱 실패 0)
@@ -1107,7 +1112,7 @@ id 조인: InChIKey 일치 **55** / 68 · dataset id 일치 **측정 못 함**(1
 | `train_JAK3` | 7,452 (행 7,457) | 239 | 254 | 11.6 % | 3.21 % | `assets/jak/JAK3.parquet` — 학습셋 |
 | `cross_measured` | 3,621 (행 3,624) | 9 | 16 | 0.44 % | 0.249 % | `assets/jak/cross_measured.parquet` — gap 모집단 |
 | **`eval_split_eval`** | 3,797 | **2** | **2** | 0.10 % | 0.053 % | `assets/jak/eval_split.parquet` fold=eval · `seal_eval_split.py` (G6) |
-| **`sealed_negatives`** | 414 (행 744) | **286** | **290** | 13.9 % | **69.1 %** | `assets/jak/sealed_negatives.parquet` · `seal_measured_negatives.py` (G6) |
+| **`sealed_negatives`** | 414 (행 744) | **286** | **290** | 13.8 % | **69.1 %** | `assets/jak/sealed_negatives.parquet` · `seal_measured_negatives.py` (G6) |
 | **`measured_negatives_eval`** | 430 | **66** | **69** | 3.2 % | **15.3 %** | `assets/jak/measured_negatives.parquet` fold=eval (G6) |
 | `library` | 38,592 (행 38,594) | 646 | 705 | 31.3 % | 1.67 % | `assets/library/library.parquet` — JAK 모양, 중립 모집단이 아니다 |
 
@@ -1123,9 +1128,9 @@ id 조인: InChIKey 일치 **1,291** / 2,065 · dataset id 일치 **측정 못 �
 여기서 두 가지를 **섞지 않는 것이 정직한 부분이다.**
 
 - **커밋된 수치 중 무효가 되는 것은 하나도 없다.** 이 저장소는 Davis도 KIBA도 **학습한 적이
-  없다.** 겹침은 이 저장소가 ChEMBL에서 **스스로 봉인한** 모집단과 외부 세트 사이의 것이고,
-  양쪽이 같은 공개 문헌을 길어 올린 결과다. 93.0 % 반증도, 1-NN 베이스라인 0.779 vs
-  0.782도, 게이트 36.0 %도 그대로 서 있다 — 전부 오늘(§15) 자릿수까지 재측정됐다.
+  없다.** 겹침은 이 저장소가 ChEMBL에서 **스스로 봉인한** 모집단과 외부 세트 사이의 것이다.
+  93.0 % 반증도, 1-NN 베이스라인 0.779 vs 0.782도, 게이트 36.0 %도 그대로 서 있다 — 전부
+  오늘(§15) 자릿수까지 재측정됐다. **왜 겹치는지는 재지 않았고, 여기서 주장하지 않는다.**
 - **그러나 D1을 명세대로 하면 그 수치가 의미를 잃는다.** 외부 친화도 행렬을 측정 음성으로
   투입하면, **반증 감사가 채점하는 모집단의 69 %를 학습하게 된다.** 그때 93.0 %는 예측의
   검증이 아니라 **자기 학습셋의 측정**이 된다. 무의미해지는 수치를 이름으로 적어 둔다:
@@ -1197,6 +1202,8 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q                                    # 268 passed, 1 failed, 3 skipped (2026-12-24)
 # 이전 판 "181 passed (2026-08-08)"을 대체한다 — 수집 272건으로 늘었고, 실패 1건은
 # tests/test_app_smoke.py의 상태 의존 단언이다(§15f). 측정 수치와는 무관하다.
+# 위 268/272는 §15 측정 시점의 기록이다 — 이 브랜치가 테스트를 더했으므로 지금 돌리면
+# 301 passed, 1 failed, 1 skipped (수집 303)이 나온다(§16).
 # requirements-dev.txt 없이 돌리면 tests/test_db.py가 모듈 단위로 건너뛰어진다
 # (duckdb는 dev 전용). 2026-08-08의 "160 passed + 1 skipped"는 2026-12-24에 다시
 # 재지 않았다 — dev 의존성을 깔고 쟀기 때문이다(§15f).
