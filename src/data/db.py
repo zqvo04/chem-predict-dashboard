@@ -6,7 +6,7 @@ and the raw records survived only in `data/cache/activities_<sha1>.parquet` — 
 by a hash of the request params, so "every activity for CHEMBL203" was a question
 the cache could not answer. Two consequences, both measured and both expensive:
 
-  * The ATP-competition confound (README's headline caveat, Spearman 0.682 -> 0.462
+  * The ATP-competition confound (README's headline caveat, Spearman 0.664 -> 0.330
     on the Ki/Kd subset) could only be *bounded*, because `standard_type` was the
     finest instrument available — assay identity was never even retrieved.
   * A campaign was not reproducible. `Campaign` pinned `code_version` and

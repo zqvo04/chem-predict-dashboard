@@ -294,7 +294,7 @@ Every number has a seed + script; nothing is a placeholder. Full detail and
 
 Two audits re-tested the selectivity claim against questions it had never been
 asked (`scripts/assay_time_audit.py`, full detail in
-[VALIDATION.md](docs/VALIDATION.md#audit--assay-type-confound-and-time-split-validation-2026-07-26)).
+[VALIDATION.md](docs/VALIDATION.md#assay-type-and-time-split--both-audits-now-offline-2026-08-10)).
 One result confirms the claim; the other qualifies it, and the qualification is
 stated here rather than buried because it changes how the number should be read.
 

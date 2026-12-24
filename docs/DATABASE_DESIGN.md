@@ -28,7 +28,7 @@ Four defects, one cause: **the repo stores answers, not evidence.**
 The third and fourth are the expensive ones.
 
 **Why the missing assay identity is expensive.** The headline caveat in README —
-selectivity Spearman falling from 0.682 to 0.462 on the ATP-independent Ki/Kd subset
+selectivity Spearman falling from 0.664 to 0.330 on the ATP-independent Ki/Kd subset
 — is the sharpest known limitation in the project, and the reason it could only be
 *bounded* rather than *fixed* is that `standard_type` is the finest instrument
 available. Assay-level records would let the same question be asked properly: same
