@@ -1037,7 +1037,7 @@ assets/evidence/manifest.json  exported_utc 2026-07-29, sources ["chembl_37"]
 
 | 절 | 수치 | 이유 |
 |---|---|---|
-| §2b 앞쪽 표 | 측정 음성 1,720 · 통과 **65.3 %** · 중앙 P 0.921 (thr 0.544) | **재현 스크립트가 없다.** 재현 상태 표는 §2b를 ✅ `gate_ab_audit.py`로 적었으나 그 스크립트는 A/B 절반만 낸다 — 0.544도 1,720도 등장하지 않는다. 1,720 모집단을 짓는 커밋된 코드가 없고, 새로 쓰는 것은 새 측정이므로 범위 밖 |
+| §2b 앞쪽 표 | 측정 음성 1,720 · 통과 **65.3 %** · 중앙 P 0.921 (thr 0.544) | **재현 스크립트가 없다.** 재현 상태 표는 §2b를 ✅ `gate_ab_audit.py`로 적었으나 그 스크립트는 A/B 절반만 낸다 — 0.544도 1,720도 등장하지 않는다. **단, 모집단 자체는 봉인되어 커밋돼 있다** — `assets/jak/measured_negatives.parquet` 1,720행(train 1,290 / eval 430). 없는 것은 배포 게이트를 그 1,720 전체에 thr 0.544로 걸어 통과율과 중앙 P를 내는 스크립트뿐이다. 이번 범위(기존 수치 재측정) 밖이라 돌리지 않았다 |
 | §12·§13·§14 | 사전등록 검정력 · 패널 카탈로그 · 측정 선택 편향 | 2026-12-23 측정. 최신이므로 대상 아님 |
 | §2c·§2d | 2부 모델 · EV 배선 | 재현 상태 표에 행이 없다 (2026-08-10 측정) |
 | §5 나머지 | "학습셋 밖" 11 / 28 / 16 등 | 단일 스크립트 없음(표에 ⚠️ 부분으로 이미 표기) |
@@ -1113,7 +1113,7 @@ for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
 | §1a | 죽은 import | ✅ `tests/test_production_path.py` — CI 스모크 포함 (G11) |
 | §2 · §2a | 93.0 % 반증, 양팔 통과율 | ✅ `scripts/funnel_falsification_audit.py` |
 | §2b | 게이트 음성 A/B | ✅ `scripts/gate_ab_audit.py` |
-| §2b | 배포 게이트 vs 측정 음성 1,720 (65.3 %) | ❌ **스크립트 없음** — `gate_ab_audit.py`는 A/B 절반만 낸다 (§15e) |
+| §2b | 배포 게이트 vs 측정 음성 1,720 (65.3 %) | ❌ **채점 스크립트 없음** — 모집단은 `assets/jak/measured_negatives.parquet`에 봉인돼 있으나 `gate_ab_audit.py`는 A/B 절반만 낸다 (§15e) |
 | §3 | 카이랄성 전부 | ✅ `scripts/chirality_audit.py` |
 | §4 | 하이퍼파라미터·표현 | ✅ 코드 인용 |
 | §4a | early_stopping 실동작 | ✅ `scripts/early_stopping_audit.py` |
