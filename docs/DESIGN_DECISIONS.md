@@ -1,7 +1,7 @@
 # Design decisions — JAK-selectivity screening funnel
 
 Why the funnel is built the way it is. This document is the rationale companion to
-the [Roadmap](README.md#how-the-funnel-was-built-step-by-step). It records
+the [Roadmap](../README.md#how-the-funnel-was-built-step-by-step). It records
 decisions and the reasoning (including rejected alternatives), so future changes
 argue with the reasoning rather than silently reverse it.
 

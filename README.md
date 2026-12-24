@@ -87,7 +87,7 @@ the campaign card is honest offline, but trains its models on first run.
 > **This replaced the v1 target screen.** Mode 1 used to be a single-target ChEMBL
 > screen ranked by an unvalidated composite score (`0.5·activity + 0.2·QED +
 > 0.15·solubility + 0.15·(1 − tox)`), with no uncertainty and no applicability
-> domain — the four gaps [DESIGN_DECISIONS §0](DESIGN_DECISIONS.md) says the funnel
+> domain — the four gaps [DESIGN_DECISIONS §0](docs/DESIGN_DECISIONS.md) says the funnel
 > exists to close. It kept one thing worth keeping: it was the only way to point the
 > tool at other chemistry. Campaigns keep that and route it through the validated
 > cascade. The v1 pipeline itself is unchanged and still runs from its CLI
@@ -192,7 +192,7 @@ to screen the committed wide library (capped at 2,000 molecules per upload).
 > twice over: it is a *toxicology panel* (pesticides, industrial chemicals) rather
 > than discovery chemistry, and it was **100 % identical to the toxicity model's own
 > training set**, so the MPO tox column was reciting memorised labels. Replacing it
-> ([STEP 13](VALIDATION.md#step-13--the-wide-library-was-the-wrong-haystack-2026-07-26))
+> ([STEP 13](docs/VALIDATION.md#step-13--the-wide-library-was-the-wrong-haystack-2026-07-26))
 > cut that overlap to 0.5 %, raised the gate pass rate from 23 to 6 120 molecules,
 > and took the shortlist from 4 in-domain to **33**.
 
@@ -208,7 +208,7 @@ to screen the committed wide library (capped at 2,000 molecules per upload).
   classifier (JAK actives vs physchem-matched presumed-inactives, ROC-AUC 0.998)
   now drops those first; AD still flags residual out-of-domain survivors, but it no
   longer has to stand in for a non-binder class the regression never saw. See
-  [VALIDATION.md STEP 10](VALIDATION.md#step-10--the-binder-gate-tier-05-2026-07-26).
+  [VALIDATION.md STEP 10](docs/VALIDATION.md#step-10--the-binder-gate-tier-05-2026-07-26).
 - **Selectivity is not the only thing that disqualifies a molecule.** Tier 2
   annotates each survivor with QED, predicted solubility and a Tox21 alert,
   combined as a **geometric mean** rather than a weighted sum, so one unacceptable
@@ -233,8 +233,8 @@ explicitly whenever the interval crosses zero, and it flags a molecule whose
 Tanimoto nearest neighbour is 1.000 as **in the training set** — those numbers are
 a fit, not a forecast, and scaffold-split metrics do not describe them.
 
-Full data-flow schemas and module map: [WORKFLOW.md](WORKFLOW.md).
-Design rationale and rejected alternatives: [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md).
+Full data-flow schemas and module map: [WORKFLOW.md](docs/WORKFLOW.md).
+Design rationale and rejected alternatives: [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md).
 
 ## 판단 원리 — 이 퍼널이 무엇을 보고 무엇을 안 보는가
 
@@ -278,15 +278,15 @@ Design rationale and rejected alternatives: [DESIGN_DECISIONS.md](DESIGN_DECISIO
 ## Headline results — all measured, reproducible via `./scripts/reproduce.sh`
 
 Every number has a seed + script; nothing is a placeholder. Full detail and
-"where this fails" in [VALIDATION.md](VALIDATION.md).
+"where this fails" in [VALIDATION.md](docs/VALIDATION.md).
 
 | Stage | Claim | Result (5-seed scaffold split) |
 |------|-------|--------|
 | Per-isoform QSAR | pchembl regression, JAK1/2/3 | R² 0.71–0.77, Spearman 0.82–0.88 |
-| **Binder gate** | JAK binder vs presumed-inactive | **ROC-AUC 0.998**; ethanol/pesticide gated out, JAK inhibitors kept ([STEP 10](VALIDATION.md#step-10--the-binder-gate-tier-05-2026-07-26)). Against **measured** non-binders it is **0.741**, and redefining the negative class does not fix it ([gate A/B](VALIDATION.md#binder-gate--measured-negatives-do-not-fix-it-2026-08-09)) |
-| **Selectivity** | predicted gap vs **measured** gap | **Spearman 0.80**, ≥10×-selective enrichment **4.5×** — but a 1-NN lookup scores **0.782** on this split, so read it with the [nearest-neighbour baseline](VALIDATION.md#nearest-neighbour-baseline-2026-08-08) and the [assay audit](#the-headline-selectivity-number-has-a-measured-caveat) |
+| **Binder gate** | JAK binder vs presumed-inactive | **ROC-AUC 0.998**; ethanol/pesticide gated out, JAK inhibitors kept ([STEP 10](docs/VALIDATION.md#step-10--the-binder-gate-tier-05-2026-07-26)). Against **measured** non-binders it is **0.741**, and redefining the negative class does not fix it ([gate A/B](docs/VALIDATION.md#binder-gate--measured-negatives-do-not-fix-it-2026-08-09)) |
+| **Selectivity** | predicted gap vs **measured** gap | **Spearman 0.80**, ≥10×-selective enrichment **4.5×** — but a 1-NN lookup scores **0.782** on this split, so read it with the [nearest-neighbour baseline](docs/VALIDATION.md#nearest-neighbour-baseline-2026-08-08) and the [assay audit](#the-headline-selectivity-number-has-a-measured-caveat) |
 | Uncertainty | conformal 90% intervals, per isoform | empirical coverage **0.89–0.91** |
-| **Selectivity interval** | the gap's own 90% interval | marginal **0.896**, worst-similarity bucket **0.889** (was 0.460 flat / 4.86-wide summed) — [STEP 14](VALIDATION.md#step-14--the-gap-interval-was-calibrated-on-the-wrong-thing-2026-07-27) |
+| **Selectivity interval** | the gap's own 90% interval | marginal **0.896**, worst-similarity bucket **0.889** (was 0.460 flat / 4.86-wide summed) — [STEP 14](docs/VALIDATION.md#step-14--the-gap-interval-was-calibrated-on-the-wrong-thing-2026-07-27) |
 | Applicability domain | error out- vs in-domain | error rises **~2×** as molecules leave the domain |
 | **The loop** | one worked case B→SELECT→A→re-score | best in-domain analogue **+2.38** gap (parent +1.68) |
 
@@ -294,7 +294,7 @@ Every number has a seed + script; nothing is a placeholder. Full detail and
 
 Two audits re-tested the selectivity claim against questions it had never been
 asked (`scripts/assay_time_audit.py`, full detail in
-[VALIDATION.md](VALIDATION.md#audit--assay-type-confound-and-time-split-validation-2026-07-26)).
+[VALIDATION.md](docs/VALIDATION.md#audit--assay-type-confound-and-time-split-validation-2026-07-26)).
 One result confirms the claim; the other qualifies it, and the qualification is
 stated here rather than buried because it changes how the number should be read.
 
@@ -458,7 +458,7 @@ with db.session(read_only=True) as con:
 What it holds after the backfill above: **103 420 measurements** across **5 207
 distinct assays**, 75 870 molecules, 38 592 library members, 28.4 % of records
 right-censored — all tagged `chembl_37`. Details and the migration caveat in
-[VALIDATION.md STEP 16](VALIDATION.md) and [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+[VALIDATION.md STEP 16](docs/VALIDATION.md) and [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md).
 
 > The store does **not** feed the models yet. `panel_data` still reads the committed
 > parquet, because rebuilding training sets from it would change every `model_id` and
@@ -590,12 +590,13 @@ about the same molecule and the domain check silently returns the wrong answer.
 | Doc | What it covers |
 |-----|----------------|
 | **README** (this file) | overview, headline results, v1 usage |
-| [WORKFLOW.md](WORKFLOW.md) | the full funnel pipeline, stage by stage — data flow, schemas, module map |
-| [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
-| [VALIDATION.md](VALIDATION.md) | every measured result, gate by gate, with "where this fails" |
-| [STATE.md](STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 91% falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
-| [ROADMAP.md](ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each. Supersedes the five design docs now in [docs/archive/](docs/archive/) |
-| [DATABASE_DESIGN.md](DATABASE_DESIGN.md) | the data layer's design (D0-D1 built in STEP 16; D3-D4 still design) — the data layer: storing measurements instead of medians, recording which ChEMBL release a campaign was built from, and the migration risk that would invalidate every contract |
+| [CASES.md](docs/CASES.md) | generated index of committed campaign cases |
+| [WORKFLOW.md](docs/WORKFLOW.md) | the full funnel pipeline, stage by stage — data flow, schemas, module map |
+| [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
+| [VALIDATION.md](docs/VALIDATION.md) | every measured result, gate by gate, with "where this fails" |
+| [STATE.md](docs/STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 91% falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
+| [ROADMAP.md](docs/ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each. Supersedes the five design docs now in [docs/archive/](docs/archive/) |
+| [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | the data layer's design (D0-D1 built in STEP 16; D3-D4 still design) — the data layer: storing measurements instead of medians, recording which ChEMBL release a campaign was built from, and the migration risk that would invalidate every contract |
 
 ## Honest limitations (funnel)
 
@@ -631,11 +632,11 @@ closed:
    the store was ingested from the same targets that built the training data and the
    library excludes JAK actives by construction. Two populations that *are* large
    enough — measured non-binders and a document-year split — and what to do instead
-   are in [STATE.md](STATE.md) §5. Running the second of those against the
+   are in [STATE.md](docs/STATE.md) §5. Running the second of those against the
    deployed models closed this gap for the first time, and the answer is not
    flattering: of 414 measured non-binders sitting in the wide library itself,
    **91% are predicted more potent than their own measured ceiling** (median overshoot
-   1.02 log units). See [STATE.md](STATE.md) §2.
+   1.02 log units). See [STATE.md](docs/STATE.md) §2.
 2. **Tier 2 is a confidence annotation, not orthogonal evidence.** Conformal
    intervals and AD both answer "should I trust *this model*", not "is this
    molecule good", and both are computed in the same ECFP4 space from the same
@@ -647,7 +648,7 @@ closed:
    small.** Of the 12 measured non-binders that reach Tier 2 through the gate, the
    potency floor and the top-5% gap band, the applicability domain quarantines 8 as
    `uncertain`. It is the one tier with external evidence that it earns its cost
-   ([STATE.md](STATE.md) §2; the plan that follows is [ROADMAP.md](ROADMAP.md) §5).
+   ([STATE.md](docs/STATE.md) §2; the plan that follows is [ROADMAP.md](docs/ROADMAP.md) §5).
 3. **No GPU workload actually executes.** `src/generate.py` is a deterministic CPU
    RDKit decorator; re-scoring runs the same sklearn models as Stage B. Docking
    (`src/docking.py`) is referenced in the module map as `future` and does not
@@ -878,8 +879,8 @@ PubChem/ChEMBL calls need outbound network, which the hosted runtime allows.
 ## How the funnel was built (step by step)
 
 > **Status: built and validated** (STEP 0–9). Every figure and metric below is
-> produced by a seed + script and recorded in [VALIDATION.md](VALIDATION.md); the
-> reasoning behind each choice lives in [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md).
+> produced by a seed + script and recorded in [VALIDATION.md](docs/VALIDATION.md); the
+> reasoning behind each choice lives in [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md).
 > This section is the staged record of how it was assembled, credibility-first.
 
 ### Why v1 is not enough (the honest starting point)
@@ -926,7 +927,7 @@ records — enough for per-target QSAR + selectivity + uncertainty + AD **withou
 > **Note — this reframe was revised on data.** The plan first moved to
 > active/inactive *classification*; the **Gate 0 data audit killed it** (the
 > inactive class is ~75–333 molecules against ~10k actives — see
-> [VALIDATION.md](VALIDATION.md)). The reframe is now regression-based.
+> [VALIDATION.md](docs/VALIDATION.md)). The reframe is now regression-based.
 
 v1's model keeps its shape — a per-isoform **pchembl regressor** (the data supports
 it: ~10k molecules each) — but the *decision* changes from single-target potency to
@@ -943,7 +944,7 @@ re-ranks and validates the survivors. Unlike v1's unvalidated composite, `S` is
 checked against the *measured* gap (Spearman + ≥10×-selective enrichment). The
 non-binder problem that motivated classification is instead carried by the
 **applicability domain** (§AD). Full rationale in
-[DESIGN_DECISIONS.md](DESIGN_DECISIONS.md); end-to-end flow in [WORKFLOW.md](WORKFLOW.md).
+[DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md); end-to-end flow in [WORKFLOW.md](docs/WORKFLOW.md).
 
 ### The funnel (cost tiers)
 
@@ -986,7 +987,7 @@ reported as an *in-silico hypothesis requiring wet-lab validation*, never a hit.
 ### Confirmed design decisions (summary)
 
 Locked choices; rationale + rejected alternatives in
-[DESIGN_DECISIONS.md](DESIGN_DECISIONS.md), mechanics in [WORKFLOW.md](WORKFLOW.md).
+[DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md), mechanics in [WORKFLOW.md](docs/WORKFLOW.md).
 
 - **Funnel = explicit cost tiers:** expensive per-molecule ops (AD, conformal, docking) run *only after* the cheap classifier prunes — the funnel economics, made mechanical.
 - **Wide library:** a ~10^5 diverse, target-agnostic set (ZINC/PubChem), separate from the target's own actives — the honest "wide" top v1 lacked.
