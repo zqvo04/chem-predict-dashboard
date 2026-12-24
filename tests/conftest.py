@@ -1,0 +1,46 @@
+"""The suite is offline, and this is what enforces it rather than hoping.
+
+Exactly one module in `src/` uses the network (`src/data/external.py`) and every test
+of it replaces `_download`, the seam it was given for that purpose. That is a
+convention, and a convention is kept only until someone calls `fetch_proteins` or
+`chembl_client` directly from a test: the suite then quietly starts depending on a
+network, and nobody finds out until it is run somewhere without one — or until a test
+asserts against whatever a live service returned that day.
+
+So `requests.get` is replaced for every test with a function that fails the test,
+naming the URL it was called with. A test that means to reach a real service says so
+with `@pytest.mark.live_network`, which is the whole list of them: one, the PubChem
+name lookup, which skips itself when the service is unreachable.
+
+A test that needs a *fake* response still monkeypatches its own seam as before — its
+`setattr` runs after this fixture's and wins. This guard is the floor, not a mock.
+"""
+from __future__ import annotations
+
+import pytest
+import requests
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "live_network: deliberately reaches a real service; exempt from the "
+        "offline guard in tests/conftest.py",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _offline(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that reaches the real `requests.get`."""
+    if "live_network" in request.keywords:
+        return
+
+    def _refuse(url: object = None, *args: object, **kwargs: object) -> None:
+        raise AssertionError(
+            f"this test reached the network: requests.get({url!r}). Replace the "
+            "module's seam (external._download, pubchem_client._get, ...) with a "
+            "stub, or mark the test @pytest.mark.live_network if it is meant to "
+            "reach a real service."
+        )
+
+    monkeypatch.setattr(requests, "get", _refuse)

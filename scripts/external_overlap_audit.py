@@ -18,9 +18,11 @@ already drifted by 3 and 5 molecules on the salt/parent id split (STATE section 
 The id join below exists to show that drift rather than to rely on it.
 
 **What this script may not do.** It writes exactly one file, under `assets/overlap/`,
-and refuses to overwrite it: `.claude/hooks/asset_freeze.py` cannot see a write made
-from inside a Python script (its own docstring says so), so that refusal has to live
-here. Nothing is retrained and no asset is rebuilt; the measuring itself lives in
+and refuses twice: to overwrite an existing report, and to write one at all from a
+dirty working tree, since `code_version` records HEAD at run time and would otherwise
+name a commit that could not have produced the numbers. `.claude/hooks/asset_freeze.py`
+cannot see a write made from inside a Python script (its own docstring says so), so
+both refusals have to live here. Nothing is retrained and no asset is rebuilt; the measuring itself lives in
 `src/data/overlap.py` (offline, committed parquet only) and `src/data/external.py`
 (the one module that uses the network).
 
@@ -33,6 +35,7 @@ process's working directory, so a run from elsewhere builds a second cache tree:
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -156,23 +159,40 @@ def _targets_block(name: str) -> dict:
     reads answer it for every target at once. A hard-coded list would answer it only
     for the panels that existed when this script was written.
 
-    `target_coverage_note` carries the caveat the booleans cannot carry themselves.
-    Davis keys its protein list by gene symbol and KIBA by UniProt accession, so a
-    `False` means two different things in the two reports: a real absence in Davis,
-    and in KIBA a name that could not have matched an accession in the first place.
-    Reporting a KIBA `False` as absence would retire D1 for a target that may well be
-    in the dataset.
+    `matched_keys` is why a `true` here is checkable: Davis holds JAK2 and JAK3 only
+    as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, and for the three
+    targets the injection idea would actually use, "may be a construct" is "is one".
+    The keys say which, in the artifact, so the reader does not re-fetch the protein
+    list to find out — and `target_coverage_note` then describes the data rather than
+    hedging about it.
+
+    A `False` still means two different things in the two reports: an absence in
+    Davis, and in KIBA a name that could not have matched an accession in the first
+    place. Reporting a KIBA `False` as absence would retire D1 for a target that may
+    well be in the dataset, so the note says so where the booleans are read.
     """
     panel_ids = {name_: cid for panel in PANELS.values() for name_, cid in panel.members}
-    coverage = external.target_coverage(name, panel_ids)
+    # Last-wins would silently drop one of two panels' members under a shared name and
+    # leave `n_members` undercounting the targets this block claims to have answered
+    # for. JAK and PI3K are disjoint today; this is what notices the day they are not.
+    declared = sum(len(panel.members) for panel in PANELS.values())
+    if len(panel_ids) != declared:
+        raise SystemExit(
+            f"{declared} panel members across {sorted(PANELS)} collapse to "
+            f"{len(panel_ids)} names — two panels share a member name, and this block "
+            "would answer for one of them while counting both. Key the coverage by "
+            "panel before re-running.")
+
+    matched = external.target_matches(name, panel_ids)
+    coverage = {member: bool(keys) for member, keys in matched.items()}
     key_kind = external.SOURCES[name]["protein_key_kind"]
 
     if key_kind == "gene_symbol":
-        caveat = ("keys often carry a construct or mutant annotation — JAK1(JH1domain-"
-                  "catalytic), PIK3CA(E542K) — and members are matched against the "
-                  "gene symbol before it, so a false here is an absence from the "
-                  "dataset, while a true can be a mutant or single-domain construct "
-                  "rather than the wild-type protein")
+        caveat = ("keys carry the construct assayed, not the protein — "
+                  "JAK1(JH1domain-catalytic), PIK3CA(E542K) — and members are matched "
+                  "against the gene symbol before that annotation, so a false here is "
+                  "an absence from the dataset and `matched_keys` says which "
+                  "constructs each true stands on")
     else:
         caveat = ("members are matched against those keys by gene name, which cannot "
                   f"match a {key_kind} even when the protein is in the dataset — a "
@@ -185,6 +205,7 @@ def _targets_block(name: str) -> dict:
         "protein_key_kind": key_kind,
         "panel_ids": panel_ids,
         "coverage": coverage,
+        "matched_keys": matched,
         "n_members": len(panel_ids),
         "n_covered": sum(coverage.values()),
         "target_coverage_note": f"{name} keys its protein list by {key_kind}; {caveat}.",
@@ -264,6 +285,12 @@ def print_report(report: dict) -> None:
           f"({targets['n_covered']} of {targets['n_members']})")
     print(f"  {'present':24} {', '.join(present) or 'none'}")
     print(f"  {'absent':24} {', '.join(absent) or 'none'}")
+    for member in present:
+        keys = targets["matched_keys"][member]
+        shown = ", ".join(keys[:3])
+        if len(keys) > 3:
+            shown += f", +{len(keys) - 3} more"
+        print(f"    {member:22} {shown}")
     print(f"  {targets['target_coverage_note']}")
 
     print("\nHow to read this. `frac ext` is the full-key overlap over the external")
@@ -284,14 +311,52 @@ def print_report(report: dict) -> None:
     print("says how much of the external set this repo could already screen.")
 
 
-def write_report(report: dict, path: Path) -> None:
-    """Write the machine-readable report, refusing to replace one that is already there.
+def _dirty_paths() -> list[str]:
+    """Everything `git status --porcelain` reports, minus this script's own reports.
 
-    The refusal is this script's own: `.claude/hooks/asset_freeze.py` sees editor and
-    shell writes but not a write made from inside a Python script, so a re-run is
-    otherwise one `write_text` away from silently replacing a measurement that has
-    been quoted. Delete the file deliberately to re-measure.
+    `assets/overlap/` is excluded because regenerating is exactly what makes it
+    dirty: the old report is deleted and the new one written, and on the second
+    dataset the first dataset's freshly written file is a modification. What has to
+    be clean is everything that could have *produced* a report, which is everything
+    else. Returns the porcelain lines whole, so the refusal can name the paths and
+    their status letters rather than a count.
     """
+    completed = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=_ROOT, capture_output=True, text=True, check=True)
+    prefix = f"{REPORT_DIR.relative_to(_ROOT).as_posix()}/"
+    return [line for line in completed.stdout.splitlines()
+            if line.strip() and prefix not in line]
+
+
+def write_report(report: dict, path: Path) -> None:
+    """Write the machine-readable report, refusing to replace one or to date a dirty tree.
+
+    Two refusals, both this script's own: `.claude/hooks/asset_freeze.py` sees editor
+    and shell writes but not a write made from inside a Python script.
+
+    The first is overwriting. A re-run is otherwise one `write_text` away from
+    silently replacing a measurement that has been quoted. Delete the file
+    deliberately to re-measure.
+
+    The second is the working tree. `code_version` is `git rev-parse --short HEAD`,
+    so a report written from a dirty tree stamps a commit that could not have
+    produced it — a reader who checks out that SHA gets different code and cannot
+    reproduce the number. Committing first is then the only way to produce a report,
+    which is the discipline the two-commit order asks for, no longer depending on
+    whoever runs this next remembering it. A refusal rather than a `dirty: true`
+    field on purpose: this repo refuses rather than annotates, the seal scripts
+    included, and an artifact that records its own untrustworthiness is still one
+    somebody will quote.
+    """
+    dirty = _dirty_paths()
+    if dirty:
+        listed = "\n  ".join(dirty)
+        raise SystemExit(
+            "the working tree is dirty, and `code_version` records HEAD at run time, "
+            "so this report would name a commit that could not have written it. "
+            f"Commit or stash these first:\n  {listed}")
+
     path = Path(path)
     if path.exists():
         raise SystemExit(

@@ -128,3 +128,21 @@ def test_target_coverage_sees_through_a_construct_annotation(tmp_path, monkeypat
     out = external.target_coverage(
         "davis", {"JAK1": "CHEMBL2835", "JAK2": "CHEMBL2971"}, root=tmp_path)
     assert out == {"JAK1": True, "JAK2": False}
+
+
+def test_target_matches_lists_the_keys_behind_each_result(tmp_path, monkeypatch):
+    """The evidence, not just the verdict: which keys matched, and nothing near-missing.
+
+    Both halves are real. Davis holds JAK1 only as two domain constructs, so a bare
+    `true` understates how narrow "present" is; and its list also holds PIK3C2B, which
+    folds to `pik3c2b` and must never answer for PIK3CB — the comparison after the
+    annotation is dropped is equality, not a prefix test.
+    """
+    payload = {"JAK1(JH1domain-catalytic)": "SEQ", "JAK1(JH2domain-pseudokinase)": "SEQ",
+               "PIK3C2B": "SEQ"}
+    monkeypatch.setattr(external, "_download", lambda url: payload)
+    out = external.target_matches(
+        "davis", {"JAK1": "CHEMBL2835", "PIK3CB": "CHEMBL3145"}, root=tmp_path)
+    assert out == {"JAK1": ["JAK1(JH1domain-catalytic)",
+                            "JAK1(JH2domain-pseudokinase)"],
+                   "PIK3CB": []}

@@ -179,20 +179,17 @@ def fetch_proteins(name: str, root: Path | None = None) -> dict[str, str]:
     return _cached_payload(name, SOURCES[name]["protein_url"], cache, "protein list")
 
 
-def target_coverage(
+def target_matches(
     name: str, panel_ids: dict[str, str], root: Path | None = None
-) -> dict[str, bool]:
-    """One boolean per panel member: does this dataset's protein list contain it?
+) -> dict[str, list[str]]:
+    """Which of this dataset's protein keys each panel member matched, in list order.
 
-    **A False is not proof of absence.** The match is the member's name, case-folded,
-    against the gene symbol each protein key *starts* with. Davis keys that list by
-    gene symbol, so the match is meaningful there; KIBA keys it by UniProt accession,
-    against which a gene name cannot match even when the protein is in the dataset. A
-    KIBA miss is therefore a miss of the *matching scheme*, and every caller — the
-    printed line and the report's `target_coverage_note` — says so where the booleans
-    are read. Resolving it would need a gene-to-accession mapping, which is a new
-    external dependency and a separate decision; stating the limit is what this
-    measurement owes its reader.
+    The keys are the evidence a bare boolean cannot carry, and for this measurement
+    they are the difference between a fact and a hedge: Davis holds JAK2 and JAK3
+    *only* as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, so "present"
+    there means a single catalytic-domain construct, not the full-length protein. A
+    report that said only `true` would leave its reader re-fetching the protein list to
+    learn that — which is the whole point of writing the report down.
 
     **Why the gene symbol rather than the whole key.** Davis names a construct, not a
     protein: its keys are `JAK1(JH1domain-catalytic)`, `PIK3CA(E542K)`, `ABL1(F317I)p`
@@ -200,22 +197,50 @@ def target_coverage(
     for phosphorylated. Matching whole keys reported JAK1, JAK2 and JAK3 absent from
     the real Davis list, which contains all three; that is a false negative on this
     function's whole question, on the one dataset D1 would use for the JAK panel, so
-    the annotation is dropped before the comparison. The cost is that a True can mean
-    a mutant or single-domain construct rather than the wild-type protein — stated in
-    the report's note, because for injecting an affinity matrix it is a real
-    difference.
+    the annotation is dropped before the comparison. The comparison itself is then
+    equality against the member's name, case-folded, not a prefix test — `PIK3C2B`
+    folds to `pik3c2b` and must never answer for `PIK3CB`.
 
-    `panel_ids` is a panel's `chembl_ids` mapping, passed whole so the caller does
-    not take the panel apart. Only the names are matched: the ids are ChEMBL *target*
-    ids and no external protein list is keyed by one, so there is nothing to join
-    them against. They travel with the booleans in the report so that a reader can
-    see which protein each name means.
+    **An empty list is not proof of absence.** Davis keys its protein list by gene
+    symbol, so the match is meaningful there; KIBA keys it by UniProt accession,
+    against which a gene name cannot match even when the protein is in the dataset. A
+    KIBA miss is therefore a miss of the *matching scheme*, and every caller — the
+    printed line and the report's `target_coverage_note` — says so where the result is
+    read. Resolving it would need a gene-to-accession mapping, which is a new external
+    dependency and a separate decision; stating the limit is what this measurement
+    owes its reader.
+
+    `panel_ids` maps member name to ChEMBL *target* id, as `PanelSpec.members` gives
+    them; the audit passes every registered panel's members merged into one mapping,
+    since the answer is a property of the external dataset rather than of one panel.
+    Only the names are matched — no external protein list is keyed by a ChEMBL target
+    id, so there is nothing to join the ids against. They travel into the report
+    beside the result so a reader can see which protein each name means.
 
     `root` is passed through to `fetch_proteins`, and a test that does not pass one
     reads whatever the audit last cached under the working directory.
     """
-    genes = {key.split("(")[0].casefold() for key in fetch_proteins(name, root=root)}
-    return {member: member.casefold() in genes for member in panel_ids}
+    matched: dict[str, list[str]] = {member: [] for member in panel_ids}
+    folded = {member.casefold(): member for member in panel_ids}
+    for key in fetch_proteins(name, root=root):
+        member = folded.get(key.split("(")[0].casefold())
+        if member is not None:
+            matched[member].append(key)
+    return matched
+
+
+def target_coverage(
+    name: str, panel_ids: dict[str, str], root: Path | None = None
+) -> dict[str, bool]:
+    """One boolean per panel member: does this dataset's protein list contain it?
+
+    The booleans of `target_matches`, which is what the audit calls — it reports the
+    matched keys beside them, because a `true` whose evidence is not written down is a
+    claim its reader cannot check. Every caveat on reading these is on that function;
+    an empty list, and so a `False`, is not by itself proof of absence.
+    """
+    return {member: bool(keys)
+            for member, keys in target_matches(name, panel_ids, root=root).items()}
 
 
 def ligand_frame(name: str, root: Path | None = None) -> pd.DataFrame:

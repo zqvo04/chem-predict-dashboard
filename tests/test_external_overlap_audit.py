@@ -1,10 +1,12 @@
 """The overlap audit script: the report it builds and the overwrite it refuses.
 
-Offline. `external.ligand_frame` and `external.target_coverage` are the two things
+Offline. `external.ligand_frame` and `external.target_matches` are the two things
 here that would touch the network, and they are replaced by `_stub_frame` and
-`_stub_coverage` — the stubs carry the same three columns and two `attrs`, and one
-boolean per panel member, as the real calls, so what is exercised is the report the
-script builds out of them, not a mock of the fetch.
+`_stub_matches` — the stubs carry the same three columns and two `attrs`, and one
+key list per panel member, as the real calls, so what is exercised is the report the
+script builds out of them, not a mock of the fetch. `tests/conftest.py` fails any
+test that gets past a seam to the real `requests.get`, so a stub that stopped being
+applied would be a failure here rather than a silent download.
 
 The refusal test is the one with teeth. `.claude/hooks/asset_freeze.py` cannot see a
 write made from inside a Python script (its own docstring says so), so for anything
@@ -13,6 +15,8 @@ re-run that silently replaced a committed measurement is exactly the failure the
 seal scripts exist to prevent, one directory over.
 """
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -38,26 +42,57 @@ def _stub_frame(name: str, root=None) -> pd.DataFrame:
     return frame
 
 
-def _stub_coverage(name: str, panel_ids, root=None) -> dict[str, bool]:
-    """Stand-in for `external.target_coverage`: one boolean per member, shape only.
+def _stub_matches(name: str, panel_ids, root=None) -> dict[str, list[str]]:
+    """Stand-in for `external.target_matches`: one key list per member, shape only.
 
-    Which members come back true is this stub's invention — the JAK members, so that
-    a report built here has both a present and an absent target — and says nothing
-    about what either dataset contains. The real answer is a protein-list fetch.
+    Which members come back matched is this stub's invention — the JAK members, each
+    against a construct-shaped key so the report has a present target whose evidence
+    is a construct and an absent one — and says nothing about what either dataset
+    contains. The real answer is a protein-list fetch.
     """
-    return {member: member.startswith("JAK") for member in panel_ids}
+    return {member: ([f"{member}(JH1domain-catalytic)"] if member.startswith("JAK")
+                     else []) for member in panel_ids}
 
 
-def test_write_report_refuses_to_overwrite(tmp_path):
+def test_write_report_refuses_to_overwrite(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit, "_dirty_paths", list)
     path = tmp_path / "kiba.json"
     audit.write_report({"dataset": "kiba"}, path)
     with pytest.raises(SystemExit, match="already exists"):
         audit.write_report({"dataset": "kiba"}, path)
 
 
+def test_write_report_refuses_a_dirty_tree(tmp_path, monkeypatch):
+    """`code_version` is HEAD at run time, so a dirty tree makes the report lie.
+
+    The two-commit order — code, then regenerate, then artifact — was kept by hand
+    once. This is what keeps it when nobody remembers: committing first becomes the
+    only way to produce a report at all, and the refusal names what is uncommitted
+    rather than writing a file that records its own untrustworthiness.
+    """
+    monkeypatch.setattr(audit, "_dirty_paths", lambda: [" M src/data/external.py"])
+    path = tmp_path / "kiba.json"
+    with pytest.raises(SystemExit, match="src/data/external.py"):
+        audit.write_report({"dataset": "kiba"}, path)
+    assert not path.exists()
+
+
+def test_the_dirty_check_ignores_the_reports_it_is_about_to_write(monkeypatch):
+    """Regenerating *is* what makes `assets/overlap/` dirty, so it cannot count.
+
+    Deleting the old report, and on the second dataset having just rewritten the
+    first one, would otherwise refuse every regeneration there is.
+    """
+    porcelain = " M src/data/external.py\n D assets/overlap/davis.json\n?? assets/overlap/\n"
+    monkeypatch.setattr(
+        audit.subprocess, "run",
+        lambda *a, **k: SimpleNamespace(stdout=porcelain, returncode=0))
+    assert audit._dirty_paths() == [" M src/data/external.py"]
+
+
 def test_report_carries_the_committed_release_and_both_id_joins(monkeypatch):
     monkeypatch.setattr(audit.external, "ligand_frame", _stub_frame)
-    monkeypatch.setattr(audit.external, "target_coverage", _stub_coverage)
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
     report = audit.build_report("kiba", get_panel("jak"))
     assert report["committed_release"] == "ChEMBL_37"
     assert set(report["id_join"]) == {"n_matched_by_dataset_id", "n_matched_by_inchikey"}
@@ -72,7 +107,7 @@ def test_an_unrunnable_id_join_is_none_rather_than_zero(monkeypatch):
     with the reason attached rather than as the most consequential number available.
     """
     monkeypatch.setattr(audit.external, "ligand_frame", _stub_frame)
-    monkeypatch.setattr(audit.external, "target_coverage", _stub_coverage)
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
     monkeypatch.setattr(audit.db, "exists", lambda path=None: False)
     report = audit.build_report("kiba", get_panel("jak"))
 
@@ -90,7 +125,7 @@ def test_davis_states_its_id_kind_whatever_the_store_holds(monkeypatch):
     a branch this repo's store has never had.
     """
     monkeypatch.setattr(audit.external, "ligand_frame", _stub_frame)
-    monkeypatch.setattr(audit.external, "target_coverage", _stub_coverage)
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
     for store_present in (True, False):
         monkeypatch.setattr(audit.db, "exists", lambda path=None, p=store_present: p)
         note = audit.build_report("davis", get_panel("jak"))["id_join_note"]
@@ -106,7 +141,7 @@ def test_targets_block_covers_every_modelled_protein_and_names_the_matching_limi
     KIBA's gene-name-against-accession misses as absence would retire D1 for targets
     that may well be in the dataset.
     """
-    monkeypatch.setattr(audit.external, "target_coverage", _stub_coverage)
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
     davis = audit._targets_block("davis")
     kiba = audit._targets_block("kiba")
 
@@ -116,3 +151,21 @@ def test_targets_block_covers_every_modelled_protein_and_names_the_matching_limi
     assert davis["panel_ids"]["JAK1"] == "CHEMBL2835"
     assert "absence from the dataset" in davis["target_coverage_note"]
     assert "not proof of absence" in kiba["target_coverage_note"]
+
+
+def test_every_true_carries_the_keys_it_stands_on(monkeypatch):
+    """A boolean whose evidence is not in the artifact is a claim nobody can check.
+
+    Davis holds JAK2 and JAK3 only as single-domain constructs, so "present" there is
+    a narrower fact than it looks and the reader must be able to see which keys each
+    true rests on without re-fetching the protein list.
+    """
+    monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
+    block = audit._targets_block("davis")
+
+    assert block["matched_keys"]["JAK2"] == ["JAK2(JH1domain-catalytic)"]
+    assert block["matched_keys"]["PIK3CA"] == []
+    assert set(block["matched_keys"]) == set(block["coverage"])
+    assert all(bool(block["matched_keys"][m]) == seen
+               for m, seen in block["coverage"].items())
+    assert "matched_keys" in block["target_coverage_note"]

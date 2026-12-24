@@ -57,6 +57,9 @@ def test_a_transport_failure_is_not_reported_as_an_unknown_name(monkeypatch):
         pc.resolve_name("ruxolitinib")
 
 
+# The one test in the suite that may reach a real service; tests/conftest.py fails
+# any other test that gets as far as requests.get.
+@pytest.mark.live_network
 def test_live_name_lookup():
     try:
         smiles, cid, _ = pc.resolve_name("ruxolitinib")
