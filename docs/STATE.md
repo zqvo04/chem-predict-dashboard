@@ -6,7 +6,7 @@
 명령이 붙어 있고, **재현 스크립트가 없는 수치는 그렇다고 표기한다** — 그 표기 자체가
 할 일 목록이다.
 
-마지막 갱신: 2026-08-09 · 데이터 릴리스: ChEMBL_37
+마지막 갱신: 2026-12-24 (§15 재검증) · 데이터 릴리스: ChEMBL_37 (evidence 저장소 `source.release`, 2026-07-28 fetch — 학습셋 parquet 자체에는 미동봉, §15c)
 
 ---
 
@@ -42,7 +42,7 @@
 | 층 | 내용 | 상태 |
 |---|---|---|
 | (a) 커밋된 자산 | `assets/jak/`, `assets/models/jak/`, `assets/library/`, `assets/evidence/` | 완전. 오프라인 부팅 가능 |
-| (b) 자산을 **읽는** 코드 | `funnel`, `conformal`, `applicability`, `deep_dive`, `app.py` | 218 테스트 통과 |
+| (b) 자산을 **읽는** 코드 | `funnel`, `conformal`, `applicability`, `deep_dive`, `app.py` | **268 통과 · 1 실패 · 3 skip** (2026-12-24, §15f). 이전 판 "218 테스트 통과"를 대체한다 — 테스트가 늘었고 실패 1건은 상태 의존 스모크다 |
 | (c) 자산을 **만드는** 코드 | `data/library`, `data/negatives`, `scripts/*audit*`, `reproduce.sh` | **2026-08-03 수리됨** (아래) |
 
 ### 1a. 생산 경로 두 곳이 부러져 있었다 — 수리 완료
@@ -951,13 +951,125 @@ gap 주장은 랭킹 주장이다 — 예측 gap 상위 10 %에 ≥10×-선택�
 
 ---
 
+## 15. 재검증 — 2026-08 측정은 2026-12-24에도 그대로다 (2026-12-24)
+
+**왜 쟀는가.** §2·§3·§4 계열은 2026-08-03~10에 쟀고 그 뒤 다시 돌린 기록이 없는데,
+단일 타깃 축의 데이터 작업이 그 수치들(특히 봉인 음성 414와 93.0 %)을 기준선으로 삼는다.
+신뢰도가 아니라 **시점**이 문제였다.
+
+**결과: 돌린 9개 전부 자릿수까지 동일하다. 고칠 수치가 없다.**
+
+### 15a. 드리프트 표
+
+측정일 **2026-12-24**, 커밋 `bc72a67`, 전 행 **네트워크 미사용**.
+
+| 스크립트 | 절 | STATE의 수치 | 지금 수치 | 차이 |
+|---|---|---|---|---|
+| `funnel_falsification_audit.py` | §2 | 414 / 744쌍 · **385/414 = 93.0 %** · 초과폭 0.65 log · JAK1 74/74 100 % (1.89 log) · pred 6.50 vs 상한 5.80 · 게이트 149 (36.0 %) · floor 334 (80.7 %) · in-domain 221 (53.4 %) · 캐스케이드 127 → 76 | 전부 동일 | **0** |
+| `funnel_falsification_audit.py` | §2a | post-2020 활성 1,928 · floor 유지 **99.4 %** · 버린 활성 11 (0.6 %) | 전부 동일 | **0** |
+| `gate_ab_audit.py` | §2b | 임계 0.046 / 0.019 · measured[eval] 74.4 / 63.5 % · 봉인 414 53.6 / 64.0 % · presumed[eval] 3.5 / 10.1 % · positives[eval] 96.9 / 83.5 % · AUC 0.741 / 0.735 · 봉인 AUC **0.925 / 0.773** · matched-recall 99 % +14.4, 95 % +21.2 | 전부 동일 | **0** |
+| `chirality_audit.py` | §3a·3b·3c | 학습 10,468 / 12,680 / 7,457 · 충돌 그룹 824 / 811 / 408 · 영향 1,848 (17.7 %) · 중앙 0.47 / 0.44 / 0.22 · p90 1.63 / 1.48 / 1.45 · 최대 3.53 / 3.08 / 3.09 · ≥1 log 226 / 199 / 83 · 해시 14 / 39 / 11 · 가라앉는 활성 50 / 31 / 9 · 라이브러리 38,594 중 지정 36.3 % · 미지정 13.4 % (5,188) · 1센터 84 % | 전부 동일 | **0** |
+| `nn_baseline_audit.py` | §4c | gap scaffold 모델 **0.779 ± 0.031** vs 1-NN **0.782 ± 0.039** (−0.003) · 2020 시간분할 **0.734 vs 0.572** (+0.162) · potency JAK1 0.865 vs 0.818 | 전부 동일 | **0** |
+| `learning_curve_audit.py` | §4b | Spearman 0.7746 / 0.8536 / 0.8717 / **0.8735** · MAE 0.6080 / 0.4882 / 0.4541 / **0.4507** · 게이트 AUC 0.9931 / 0.9976 / 0.9983 / **0.9983** · 라운드당 +0.00008 / −0.00014 / +0.00000 · 시드 σ ±0.0072 / ±0.0147 / ±0.0006 | 전부 동일 | **0** |
+| `loto_audit.py` | §4d | 7행 전부 (WITHIN 0.865…0.752 · LOTO unseen **0.810 / 0.430 / 0.302 / 0.472 / 0.550 / 0.660 / 0.220** · unseen n 262…182) | 전부 동일 | **0** |
+| `early_stopping_audit.py` | §4a | 배포 n 10,468 / 12,680 / 7,457 · on True / True / **False** · `n_iter_` 400 / 400 / 400 · fired **False** 3종 | 전부 동일 | **0** |
+| `dmta_run.py jak <campaign> 3` | §11 | 85.7 / 34.3 / 7.1 % / 938 · 88.6 / 24.3 / 1.4 % / 798 · 88.6 / 14.3 / 4.3 % / 658 · `model_id` 3라운드 동일 | 전부 동일. `CHEMBL2835@7d0c1b8807`까지 **해시가 같다** | **0** |
+| `library_molecule_overlap` | §6c | 라이브러리 38,592 중 게이트 양성 jak **8** / pi3k **134** | 전부 동일 | **0** |
+| `src.data.db --restore` | §5 | 스토어 pchembl 보유 10,463 / 12,671 / 7,452 | 전부 동일 (Ki/Kd 2,372 / 2,511 / 1,162도 VALIDATION과 일치) | **0** |
+
+### 15b. 왜 0이어야 했는가 — 그리고 그것이 무엇을 증명하지 않는가
+
+**커밋된 자산은 2026-08-09 이후 한 번도 바뀌지 않았다.**
+
+```
+assets/jak       772b177  2026-08-09
+assets/models/jak ef04415 2026-07-26
+assets/library   d6622c5  2026-07-27
+assets/evidence  dbed10e  2026-07-29
+```
+
+이 감사들은 전부 그 자산만 읽는다. 따라서 **ChEMBL이 움직였는지는 이 표가 말하지 않는다** —
+말하는 것은 ① 코드가 자산을 읽는 방식이 안 바뀌었고 ② 의존성 버전이 핀과 일치하며
+③ 재적합이 비트 단위로 재현된다는 것뿐이다. 2026-08-11 이후 `src/`·`scripts/` 변경 중
+이 수치들에 닿는 것은 `d931d27`(`_fit` → `fit_regressor`) 하나이고, diff는 호출부 개명과
+독스트링뿐 — `(max_iter=400, learning_rate=0.08, random_state=0)`은 동일하다.
+`model_id` 해시가 같다는 것이 그 무변경의 가장 강한 증거다.
+
+> **ChEMBL 드리프트는 이 작업으로는 측정되지 않는다.** 그것을 재려면 라이브 재인제스트가
+> 필요하고, 재인제스트는 학습셋을 움직이므로 G0 사안이다(§15d).
+
+### 15c. ChEMBL 릴리스 — 기록되어 있었다. 단, 한 곳에만
+
+```
+source.release        ChEMBL_37
+source.retrieved_utc  2026-07-28 11:01:13 UTC
+ingestion             7행, 2026-07-28 11:04~11:23, code_version 3a33481 / 36e20a0
+assets/evidence/manifest.json  exported_utc 2026-07-29, sources ["chembl_37"]
+```
+
+즉 **증거 저장소는 릴리스를 적고 있다.** 비어 있는 것은 두 곳이다:
+
+- `assets/jak/*.parquet`(학습셋)에는 `provenance.json`이 **동봉되지 않았다**.
+  `panel_data._write_provenance`는 `data/jak/`(gitignore)에만 쓴다 — 번들 자산의 릴리스는
+  evidence 저장소와 같은 fetch라는 **추정**이지 기록이 아니다
+- `src/campaign.py`의 `data_version`은 `UNRECORDED`로 남는다. 런타임 캠페인이 적는 필드이며,
+  이 문서의 머리글(`데이터 릴리스: ChEMBL_37`)과는 다른 자리다
+
+**이 표의 릴리스 필드:** 전 행 **"커밋된 자산, evidence 저장소 기준 ChEMBL_37 (2026-07-28 fetch),
+학습셋 parquet 자체는 릴리스 미동봉"**.
+
+### 15d. 측정 전에 잡은 함정 하나 — 테스트 스위트가 캐시를 심는다
+
+`python -m pytest tests/`가 `data/jak/gap_distribution.npz`에 **원소 5개짜리 장난감 분포**를
+남긴다. `src/funnel.py:61`은 `(data_cache, data_bundled)` 순으로 찾으므로 이것이 커밋된
+6,120원소 자산을 **가린다.** 이 상태로 §2를 돌렸다면 퍼센타일 컷이 5개 표본에서 나왔다.
+
+측정 전 상태와 조치:
+
+| | 상태 |
+|---|---|
+| `data/models/jak/` (모델 캐시) | **없음** — 배포 모델(`assets/models/jak/`)이 쓰였다 |
+| `data/jak/gap_distribution.npz` | 테스트가 생성. **측정 전 제거** |
+| `data/cache/` | `activities_4981de644e45.parquet`(EGFR 4,000행). `tests/test_pipeline.py::test_live_screen_egfr`가 라이브로 받은 것 — 감사 어느 것도 읽지 않는다 |
+| 자산 재생성 | **없음.** 전 측정 후 `git status` 공백 |
+
+### 15e. 돌리지 못한 행
+
+| 절 | 수치 | 이유 |
+|---|---|---|
+| §2b 앞쪽 표 | 측정 음성 1,720 · 통과 **65.3 %** · 중앙 P 0.921 (thr 0.544) | **재현 스크립트가 없다.** 재현 상태 표는 §2b를 ✅ `gate_ab_audit.py`로 적었으나 그 스크립트는 A/B 절반만 낸다 — 0.544도 1,720도 등장하지 않는다. 1,720 모집단을 짓는 커밋된 코드가 없고, 새로 쓰는 것은 새 측정이므로 범위 밖 |
+| §12·§13·§14 | 사전등록 검정력 · 패널 카탈로그 · 측정 선택 편향 | 2026-12-23 측정. 최신이므로 대상 아님 |
+| §2c·§2d | 2부 모델 · EV 배선 | 재현 상태 표에 행이 없다 (2026-08-10 측정) |
+| §5 나머지 | "학습셋 밖" 11 / 28 / 16 등 | 단일 스크립트 없음(표에 ⚠️ 부분으로 이미 표기) |
+| §6 부트스트랩 시간 | pi3k 7분 미완 | 표에 ❌로 이미 표기. 재실행은 네트워크 라이브 fetch 10타깃이 필요 |
+| ChEMBL 릴리스 드리프트 | ChEMBL_37 → 현재 릴리스 사이의 데이터 변화 | 라이브 재인제스트가 필요하고 그것은 학습셋을 움직인다(G0). **범위 밖 · 별도 결정 사안** |
+
+### 15f. 부수 — 테스트 1건이 깨져 있다 (측정과 무관)
+
+```
+tests/test_app_smoke.py::test_campaign_mode_opens_a_panel_then_screens_it
+  assert any(c.value.startswith("Round history") for c in at.caption)  -> False
+268 passed, 1 failed, 3 skipped
+```
+
+`app.py:941`의 그 캡션은 `registry.rounds(campaign_id)`가 비어 있지 않을 때만 나온다.
+`data/registry/`는 gitignore이고 `jak-default`에는 `rounds.jsonl`이 없으므로 **깨끗한
+체크아웃에서는 항상 실패한다** — 그 단언 뒤에 오는 "Run the funnel" 클릭이 첫 라운드를
+기록하므로, 한 번 돌린 기계에서만 통과한다. 상태 의존 테스트이며 자산·수치와 무관하다.
+부록의 "181 passed (2026-08-08)"도 지금은 **272 수집**이다.
+
+---
+
 ## 부록 — 재현
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest -q                                    # 181 passed (2026-08-08)
-# requirements-dev.txt 없이 돌리면 160 passed + 1 skipped — tests/test_db.py가
-# 모듈 단위로 건너뛰어진다(duckdb는 dev 전용). 181을 보려면 dev 의존성이 필요하다.
+python -m pytest -q                                    # 268 passed, 1 failed, 3 skipped (2026-12-24)
+# 이전 판 "181 passed (2026-08-08)"을 대체한다 — 수집 272건으로 늘었고, 실패 1건은
+# tests/test_app_smoke.py의 상태 의존 단언이다(§15f). 측정 수치와는 무관하다.
+# requirements-dev.txt 없이 돌리면 tests/test_db.py가 모듈 단위로 건너뛰어진다
+# (duckdb는 dev 전용). 2026-08-08의 "160 passed + 1 skipped"는 2026-12-24에 다시
+# 재지 않았다 — dev 의존성을 깔고 쟀기 때문이다(§15f).
 
 # §1a — 수리된 생산 경로 + 재발 방지 스모크
 python -m pytest tests/test_production_path.py -q
@@ -976,6 +1088,17 @@ python scripts/panel_catalogue.py
 # §3 — 카이랄성 감사 (네트워크 불필요)
 python scripts/chirality_audit.py
 
+# §15 — 2026-08 수치 재검증. 돌리기 전에 테스트가 심은 캐시를 치울 것(§15d):
+#   rm -f data/jak/gap_distribution.npz     # 원소 5개짜리 장난감이 커밋된 자산을 가린다
+# data/models/jak/ 가 있으면 배포 모델이 아닌 캐시가 채점된다 — 역시 치운다.
+python scripts/funnel_falsification_audit.py
+python scripts/gate_ab_audit.py
+python scripts/nn_baseline_audit.py
+python scripts/learning_curve_audit.py
+python scripts/loto_audit.py
+python scripts/early_stopping_audit.py
+python scripts/dmta_run.py jak jak-reproduce 3   # jak-autoimmune 은 커밋된 케이스다, 쓰지 말 것
+
 # §5, §6 — 오라클/패널 인구조사
 python -m src.data.db --restore
 python -c "
@@ -990,6 +1113,7 @@ for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
 | §1a | 죽은 import | ✅ `tests/test_production_path.py` — CI 스모크 포함 (G11) |
 | §2 · §2a | 93.0 % 반증, 양팔 통과율 | ✅ `scripts/funnel_falsification_audit.py` |
 | §2b | 게이트 음성 A/B | ✅ `scripts/gate_ab_audit.py` |
+| §2b | 배포 게이트 vs 측정 음성 1,720 (65.3 %) | ❌ **스크립트 없음** — `gate_ab_audit.py`는 A/B 절반만 낸다 (§15e) |
 | §3 | 카이랄성 전부 | ✅ `scripts/chirality_audit.py` |
 | §4 | 하이퍼파라미터·표현 | ✅ 코드 인용 |
 | §4a | early_stopping 실동작 | ✅ `scripts/early_stopping_audit.py` |
@@ -1004,3 +1128,4 @@ for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
 | §8 | Run History | ✅ 코드 인용 |
 | §9 | 타깃 7개 | ✅ parquet 직접 읽기 |
 | §14 | 측정 선택 편향 4.27× | ✅ `scripts/measurement_selection_audit.py` |
+| §15 | 2026-08 수치 재검증 (드리프트 0) | ✅ 위 9개 스크립트 재실행 · 2026-12-24 |
