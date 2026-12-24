@@ -4,9 +4,9 @@
   "id_kind": "pubchem_cid",
   "committed_release": "ChEMBL_37",
   "committed_release_retrieved": "2026-07-28",
-  "code_version": "0d16ce5",
+  "code_version": "9199009",
   "script": "scripts/external_overlap_audit.py",
-  "measured_utc": "2026-12-24T18:39:01+00:00",
+  "measured_utc": "2026-12-24T18:56:11+00:00",
   "panel": "jak",
   "n_rows_before_collapse": 68,
   "n_unparsed": 0,
@@ -72,7 +72,7 @@
     },
     "n_members": 7,
     "n_covered": 7,
-    "target_coverage_note": "davis keys its protein list by gene_symbol; a key is a gene symbol that may stand alone (PIK3CB) or may name the construct or mutant assayed (JAK1(JH1domain-catalytic), PIK3CA(E542K)), and members are matched against the symbol before any annotation, so a false here is an absence from the dataset while `matched_keys` shows what each true stands on \u2014 for the three JAK members, catalytic- and pseudokinase-domain constructs rather than the full-length protein."
+    "target_coverage_note": "davis keys its protein list by gene_symbol; a key is a gene symbol that may stand alone (PIK3CB) or may name the construct or mutant assayed (JAK1(JH1domain-catalytic), PIK3CA(E542K)), and members are matched against the symbol before any annotation, so a false here is an absence from the dataset while `matched_keys` shows what each true stands on \u2014 here JAK1 rests on its catalytic and pseudokinase domain constructs, JAK2 and JAK3 on a catalytic-domain construct each, and none of the three on the full-length protein."
   },
   "populations": [
     {
