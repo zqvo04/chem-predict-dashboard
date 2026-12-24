@@ -160,8 +160,9 @@ def _targets_block(name: str) -> dict:
     for the panels that existed when this script was written.
 
     `matched_keys` is why a `true` here is checkable: Davis holds JAK2 and JAK3 only
-    as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, and for the three
-    targets the injection idea would actually use, "may be a construct" is "is one".
+    as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, and JAK1 as its
+    catalytic and pseudokinase domain constructs, so for the three targets the
+    injection idea would actually use, "may be a construct" is "is one".
     The keys say which, in the artifact, so the reader does not re-fetch the protein
     list to find out — and `target_coverage_note` then describes the data rather than
     hedging about it.
@@ -192,9 +193,10 @@ def _targets_block(name: str) -> dict:
                   "the construct or mutant assayed (JAK1(JH1domain-catalytic), "
                   "PIK3CA(E542K)), and members are matched against the symbol before "
                   "any annotation, so a false here is an absence from the dataset "
-                  "while `matched_keys` shows what each true stands on — for the "
-                  "three JAK members, catalytic- and pseudokinase-domain constructs "
-                  "rather than the full-length protein")
+                  "while `matched_keys` shows what each true stands on — here JAK1 "
+                  "rests on its catalytic and pseudokinase domain constructs, JAK2 "
+                  "and JAK3 on a catalytic-domain construct each, and none of the "
+                  "three on the full-length protein")
     else:
         caveat = ("members are matched against those keys by gene name, which cannot "
                   f"match a {key_kind} even when the protein is in the dataset — a "

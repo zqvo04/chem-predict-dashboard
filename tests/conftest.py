@@ -13,8 +13,10 @@ one name covers every one of them.
 
 So `requests.get` is replaced for every test with a function that fails the test,
 naming the URL it was called with. A test that means to reach a real service says so
-with `@pytest.mark.live_network`, which is the whole list of them: one, the PubChem
-name lookup, which skips itself when the service is unreachable.
+with `@pytest.mark.live_network` — grep that marker for the current list rather than
+trusting a count written here; today it is the deliberate live integration tests of the
+ChEMBL client, the model trainer, the screening pipeline and the PubChem name lookup,
+each of which skips itself when its own service is unreachable.
 
 A test that needs a *fake* response still monkeypatches its own seam as before — its
 `setattr` runs after this fixture's and wins. This guard is the floor, not a mock.

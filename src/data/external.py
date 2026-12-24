@@ -186,9 +186,10 @@ def target_matches(
 
     The keys are the evidence a bare boolean cannot carry, and for this measurement
     they are the difference between a fact and a hedge: Davis holds JAK2 and JAK3
-    *only* as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, so "present"
-    there means a single catalytic-domain construct, not the full-length protein —
-    while PIK3CB, PIK3CD and PIK3CG match bare symbols with no annotation at all. Which
+    *only* as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)` — one
+    catalytic-domain construct each, not the full-length protein — and JAK1 as its
+    catalytic and pseudokinase domain constructs, while PIK3CB, PIK3CD and PIK3CG
+    match bare symbols with no annotation at all. Which
     of the two a `true` is cannot be guessed, and a report that said only `true` would
     leave its reader re-fetching the protein list to find out — which is the whole
     point of writing the report down.
