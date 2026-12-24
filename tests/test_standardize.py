@@ -54,10 +54,16 @@ def test_stereochemistry_survives():
 
 
 def test_inchikey_of_matches_salt_and_parent():
-    # ruxolitinib free base vs its phosphate salt -> one identity
-    base = "CCC(CC#N)N1C=C(C=N1)c1ncnc2[nH]ccc12"
-    salt = base + ".OP(=O)(O)O"
-    assert inchikey_of(base) == inchikey_of(salt)
+    """Ruxolitinib free base and its phosphate salt -> one identity.
+
+    Reuses the constants this file already defines, so the one molecule is spelled
+    once: a second inline SMILES under the same name is a claim about which
+    compound was measured, and a wrong one is the same class of error as a number
+    no script reproduces.
+    """
+    key = inchikey_of(_RUX_FREE_BASE)
+    assert key is not None                                  # not a None == None pass
+    assert inchikey_of(_RUX_PHOSPHATE) == key
 
 
 def test_inchikey_of_separates_enantiomers():
@@ -66,3 +72,6 @@ def test_inchikey_of_separates_enantiomers():
 
 def test_inchikey_of_returns_none_on_garbage():
     assert inchikey_of("nonsense") is None
+    # A non-string must be a counted reject too, not an exception: callers map this
+    # over values parsed out of an external payload, where a null is possible.
+    assert inchikey_of(None) is None
