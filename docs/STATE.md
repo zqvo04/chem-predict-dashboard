@@ -1077,10 +1077,24 @@ D1은 거기서 멈춘다**(CLAUDE.md §5).
 — 골격 기준으로 세면 더 커진다(KIBA × `sealed_negatives`는 290 / 414 = 70.0 %). 비율이
 골격 쪽보다 작게 나오는 방향이므로 과장되는 쪽은 아니지만, 69.1 %를 골격 수치로 읽으면 안 된다.
 
-측정일 **2026-12-24** · 코드 `9199009` · 스크립트 `scripts/external_overlap_audit.py` ·
+측정일 **2026-12-24** · 코드 `01ac810` · 스크립트 `scripts/external_overlap_audit.py` ·
 커밋된 쪽 릴리스 **ChEMBL_37 (2026-07-28 fetch)**. 외부 쪽은 DeepDTA 저장소의
 `ligands_can.txt` 두 파일이며 **같은 provenance가 아니다 — 이 표는 둘을 합치지 않는다.**
 리포트 원본은 `assets/overlap/davis.json` · `assets/overlap/kiba.json`.
+
+**외부 모집단은 커밋과 다이제스트로 이름이 붙어 있다.** URL이 가리키는 것은 `master`가
+아니라 DeepDTA 커밋 `a546a8433a6822e958f36171c4356ad6f414d623`이고, 리포트는 받은 바이트의
+sha256을 리간드·단백질 양쪽에 대해 적는다 — 파싱 전에, 캐시가 아니라 **서빙된 바이트**에서
+센 값이다.
+
+| 데이터셋 | ligands sha256 | proteins sha256 |
+|---|---|---|
+| Davis | `141094d9…28bde6d` | `187cedee…3d75b291` |
+| KIBA | `a95797ab…66e55c963b` | `2ba9dbc2…daa192604` |
+
+이 핀을 넣기 전 판(`9199009`)과 비교했을 때 **수치는 한 칸도 움직이지 않았다** — 모든
+모집단 행이 필드 단위로 동일하고, 달라진 것은 URL·새 필드·`code_version`·`measured_utc`
+뿐이다. 즉 이 표의 숫자들은 지금 핀된 바이트에서 측정된 것이 맞다.
 
 **스위트.** 이 측정 시점의 `python -m pytest tests/ -q`는 **301 passed · 1 failed · 1 skipped**
 (수집 303). **§15f의 "268 passed · 1 failed · 3 skipped"와 부록의 "272 수집"을 대체한다** —
@@ -1118,6 +1132,17 @@ id 조인: InChIKey 일치 **55** / 68 · dataset id 일치 **측정 못 함**(1
 | `library` | 38,592 (행 38,594) | 646 | 705 | 31.3 % | 1.67 % | `assets/library/library.parquet` — JAK 모양, 중립 모집단이 아니다 |
 
 id 조인: InChIKey 일치 **1,291** / 2,065 · dataset id 일치 **측정 못 함**(16d).
+
+**raw 키 대 standardised 키.** 커밋된 `smi` 열은 ~0.5 % 비표준화 상태이므로, 그 문자열에서
+바로 뽑은 키(`raw`)와 이 저장소의 동일성 함수가 말하는 키(`standardised`)는 일부 행에서
+갈린다. 리포트는 둘 다 적는다(`n_population_raw`·`n_overlap_full_raw`). **모집단 크기는
+raw 쪽이 크거나 같고**(JAK1 10,468 vs 10,463 · JAK2 12,680 vs 12,671 · JAK3 7,457 vs 7,452
+· cross_measured 3,624 vs 3,621 — 염/모체가 raw에서는 두 분자이기 때문이며, 이미 InChIKey
+열인 봉인 3종과 library·eval_split은 동일하다), **겹침 수는 standardised 쪽이 크거나
+같다** — Davis × `train_JAK2` 15 → **16**, Davis × `train_JAK3` 17 → **18**로 각각 1개씩
+많고, 나머지 열네 행은 두 수치가 같다. 즉 표준화가 더 많이 **찾아낸다**: 모집단 쪽 염을
+모체로 접으면서 외부 모체와 맞는 쪽이지, 겹침을 줄이는 쪽이 아니다. 이 두 칸이 표의 겹침
+수치가 과소평가가 아니라는 유일한 대조군이다.
 
 ### 16c. 사전등록한 중단 조건이 발동했다 — D1은 명세대로는 진행 못 한다
 

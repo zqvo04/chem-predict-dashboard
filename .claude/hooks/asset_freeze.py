@@ -44,6 +44,13 @@ import sys
 FROZEN_DIRS = (
     "assets/models/",       # the deployed binder gate + isoform regressors (G0)
     "assets/library/",      # the wide library the deployed screen ranks (G0)
+    # The committed external-overlap reports. `external_overlap_audit.py` carries its
+    # own refusal to overwrite one, which is what covers the write this hook cannot
+    # see; this covers the door the hook *can* see — an editor or a `sed -i` straight
+    # into a published claim, which met no guard at all. Regenerating a report is a
+    # deliberate act that starts by deleting it, and that `rm` is refused here: run it
+    # with CHEM_ALLOW_ASSET_WRITE=1, which is the audit trail the hatch exists to be.
+    "assets/overlap/",
 )
 FROZEN_FILES = (
     "assets/jak/JAK1.parquet",             # deployed training labels (G0)

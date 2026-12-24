@@ -121,3 +121,29 @@ def test_unreadable_payload_never_blocks():
                           capture_output=True, text=True, env=env, cwd=str(ROOT))
     assert done.returncode == 0
     assert done.stdout.strip() == ""
+
+
+REPORT = "assets/overlap/davis.json"
+
+
+def test_a_published_overlap_report_is_refused_from_the_editor_and_the_shell():
+    """The two reports are published claims, and the editor door had no guard at all.
+
+    `external_overlap_audit.py` refuses to overwrite one from inside Python, which is
+    the write this hook cannot see. An `Edit` or a `sed -i` straight into a committed
+    report met nothing — the exact failure that in-script refusal exists to prevent,
+    arriving through the door this hook covers.
+    """
+    assert denied(run_hook(write(REPORT)))
+    assert denied(run_hook(bash(f"sed -i s/68/0/ {REPORT}")))
+    assert denied(run_hook(bash(f"rm {REPORT}")))
+
+
+def test_the_audits_own_write_path_is_not_refused():
+    """Running the audit must still work; only the editor and shell doors are shut.
+
+    The script writes the report from inside Python, which this hook cannot see and
+    deliberately does not try to — and reading a report back is never a write.
+    """
+    assert not denied(run_hook(bash("python scripts/external_overlap_audit.py davis")))
+    assert not denied(run_hook(bash(f"cat {REPORT}")))
