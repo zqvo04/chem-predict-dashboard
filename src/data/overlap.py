@@ -183,11 +183,9 @@ def population_keys(name: str, panel: PanelSpec) -> KeySet:
     elif name == "measured_negatives_eval":
         negatives = pd.read_parquet(panel.data_bundled / "measured_negatives.parquet")
         ks = _keys_from_inchikeys(negatives[negatives["fold"] == "eval"]["inchikey"])
-    elif name == "library":
+    else:                                    # "library" — the only name left above
         ks = _keys_from_smiles(
             pd.read_parquet(panel.root / "assets" / "library" / "library.parquet")["smi"])
-    else:                                    # pragma: no cover — POPULATIONS is exhaustive above
-        raise ValueError(f"Population {name!r} is described but not readable.")
 
     return KeySet(name, ks.n_rows, ks.raw, ks.standardised, ks.n_unparsed)
 

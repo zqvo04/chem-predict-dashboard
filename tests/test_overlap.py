@@ -20,6 +20,23 @@ def test_skeleton_overlap_catches_enantiomer_full_key_misses():
     assert out["n_overlap_skeleton"] == 1
 
 
+def test_overlap_matches_the_standardised_keys_not_the_raw_ones():
+    """Matching on `raw` would be matching on provenance instead of identity.
+
+    The salt gives a key no standardisation would ever produce, so an external set
+    carrying it has not been seen — the molecule this repo holds is the parent. The
+    module's central decision is that `overlap` compares like with like, and nothing
+    else in the suite would fail if it quietly switched to `raw`.
+    """
+    salt = overlap_mod._keys_from_smiles(["CC(=O)O.[Na+]"])
+    raw_only, = salt.raw
+    parent, = salt.standardised
+    pop = overlap_mod.KeySet("t", 1, salt.raw, salt.standardised, 0)
+
+    assert overlap_mod.overlap({raw_only}, pop)["n_overlap_full"] == 0
+    assert overlap_mod.overlap({parent}, pop)["n_overlap_full"] == 1
+
+
 def test_rejects_are_counted_not_dropped():
     pop = overlap_mod._keys_from_smiles(["CCO", "nonsense"])
     assert pop.n_unparsed == 1
@@ -33,9 +50,19 @@ def test_population_keys_reported_raw_and_standardised():
 
 
 def test_every_population_name_has_a_description():
-    assert set(overlap_mod.POPULATIONS) >= {
+    """Exactly these eight, each described.
+
+    Equality rather than containment: a ninth population — in particular one read
+    from the optional evidence store — would make Task 4's report depend on whether
+    duckdb and the store happen to be present in the environment. And a name whose
+    description is blank is a number with no named population, which the plan's
+    constraints keep out of the report.
+    """
+    assert set(overlap_mod.POPULATIONS) == {
         "train_JAK1", "train_JAK2", "train_JAK3", "cross_measured",
         "eval_split_eval", "sealed_negatives", "measured_negatives_eval", "library"}
+    for name, description in overlap_mod.POPULATIONS.items():
+        assert isinstance(description, str) and description.strip(), name
 
 
 def test_population_keys_reads_the_committed_sealed_negatives():
