@@ -1286,6 +1286,9 @@ for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
 # §16 — 외부 데이터셋 중복 (첫 실행만 네트워크, 이후 data/external/ 에서 오프라인)
 # 리포트가 이미 있으면 덮어쓰기를 거부하고, 워킹 트리가 더러우면 아예 쓰기를 거부한다
 # (code_version이 실행 시점 HEAD를 적기 때문). 커밋된 리포트를 읽는 것이 정상 경로다.
+# 굳이 다시 만들려면 커밋된 리포트를 먼저 지워야 하는데, assets/overlap/ 은
+# asset_freeze 훅이 막는다 — 의도한 재생성이면 CHEM_ALLOW_ASSET_WRITE=1 로 지우고,
+# 코드를 먼저 커밋한 뒤 깨끗한 트리에서 돌려야 code_version이 그 코드를 가리킨다.
 python scripts/external_overlap_audit.py davis
 python scripts/external_overlap_audit.py kiba
 ```
