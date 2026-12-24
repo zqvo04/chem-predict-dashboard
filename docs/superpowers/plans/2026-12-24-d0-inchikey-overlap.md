@@ -344,17 +344,33 @@ Expected: FAIL, `target_coverage` not defined.
 
 - [ ] **Step 4: Print it in the audit and re-run both datasets**
 
-Add a `targets` block to the report and a line to the printed table. Delete the two JSON files Task 4 generated — they are untracked scratch, and the overwrite refusal is deliberate — then re-run both, and commit the JSON here.
-
-Run: `rm assets/overlap/davis.json assets/overlap/kiba.json && python scripts/external_overlap_audit.py davis && python scripts/external_overlap_audit.py kiba`
+Add a `targets` block to the report and a line to the printed table. Delete the two JSON files Task 4 generated — they are untracked scratch, and the overwrite refusal is deliberate — then re-run both. The regeneration happens in Step 5, between its two commits, not here.
 Expected: both tables carry a target-coverage line for JAK1/JAK2/JAK3 and the four PI3K members.
 
 - [ ] **Step 5: Commit**
 
+**Two commits, in this order.** The code first, then the artifact it produced:
+
 ```bash
-git add src/data/external.py scripts/external_overlap_audit.py tests/test_external.py assets/overlap/
+git add src/data/external.py scripts/external_overlap_audit.py tests/test_external.py
 git commit -m "Count which of our targets the external panels actually contain"
 ```
+
+Only now delete the untracked JSON and re-run both datasets, so that the
+`code_version` the report records is the commit that holds the script which
+wrote it:
+
+```bash
+rm assets/overlap/davis.json assets/overlap/kiba.json
+python scripts/external_overlap_audit.py davis && python scripts/external_overlap_audit.py kiba
+git add assets/overlap/
+git commit -m "Commit the Davis and KIBA overlap reports"
+```
+
+Regenerating from a dirty tree is what makes a report claim a `code_version`
+that could not have produced it. Task 4's untracked reports did exactly that
+and were caught; a committed one would be the provenance failure this repo
+exists to prevent.
 
 ---
 
