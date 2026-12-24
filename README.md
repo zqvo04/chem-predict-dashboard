@@ -3,7 +3,7 @@
 [![Open the Stage-A deep dive in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/zqvo04/chem-predict-dashboard/blob/main/notebooks/deep_dive.ipynb)
 
 This badge opens the deep-dive notebook at `main`. The **dashboard's own Colab
-button** ([Mode 2](#mode-2-selectivity-funnel)) is the one to use for real work: it
+button** ([Mode 1b](#mode-1b-the-funnel-inside-a-campaign)) is the one to use for real work: it
 is built from the exported contract's `code_version`, so the notebook — and the
 clone it makes — land on the exact commit the case was screened at.
 
@@ -67,7 +67,7 @@ result. It is the entry point for pointing the funnel at chemistry other than JA
           │
   Round history          src/registry.py — data/registry/<campaign>/rounds.jsonl
           │
-  The same Tier 0 → 0.5 → 1 → 2 cascade as Mode 2, for this panel
+  The same Tier 0 → 0.5 → 1 → 2 cascade as Mode 1b, for this panel
 ```
 
 Registered panels: **JAK1 vs JAK2/JAK3** (`validated`) and **PI3Kδ vs α/β/γ**
@@ -91,7 +91,7 @@ the campaign card is honest offline, but trains its models on first run.
 > exists to close. It kept one thing worth keeping: it was the only way to point the
 > tool at other chemistry. Campaigns keep that and route it through the validated
 > cascade. The v1 pipeline itself is unchanged and still runs from its CLI
-> (`python -m src.pipeline EGFR --top 15`, [Phase 4](#phase-4--end-to-end-pipeline--composite-scoring)).
+> (`python -m src.pipeline EGFR --top 15`, [v1](#v1--the-single-target-screen-still-runs)).
 
 ---
 
@@ -217,7 +217,7 @@ to screen the committed wide library (capped at 2,000 molecules per upload).
   This is visible in the current output: the top two molecules by gap score
   MPO 0.01 (Tox21 alert ≈ 0.9), while the best in-domain candidate scores 0.70.
 
-### Mode 3: Single molecule
+### Mode 2: Single molecule
 
 Same scoring core, one compound. Entered as a SMILES (parsed locally) or a name
 (`src/data/pubchem_client.resolve_name`, PubChem lookup). Both paths go through
@@ -589,13 +589,14 @@ about the same molecule and the domain check silently returns the wrong answer.
 
 | Doc | What it covers |
 |-----|----------------|
-| **README** (this file) | overview, headline results, v1 usage |
+| **README** (this file) | overview, the two modes, headline results, v1 usage |
 | [CASES.md](docs/CASES.md) | generated index of committed campaign cases |
 | [WORKFLOW.md](docs/WORKFLOW.md) | the full funnel pipeline, stage by stage — data flow, schemas, module map |
 | [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
 | [VALIDATION.md](docs/VALIDATION.md) | every measured result, gate by gate, with "where this fails" |
-| [STATE.md](docs/STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 91% falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
+| [STATE.md](docs/STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 93.0 % falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
 | [ROADMAP.md](docs/ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each |
+| [2026-12-24-expansion-plan.md](docs/superpowers/specs/2026-12-24-expansion-plan.md) | **the current plan** — what gets widened and what does not: the single-target profile axis, the options weighed and declined, chirality handling, the Colab factories, and the open questions |
 | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | the data layer's design (D0-D1 built in STEP 16; D3-D4 still design) — the data layer: storing measurements instead of medians, recording which ChEMBL release a campaign was built from, and the migration risk that would invalidate every contract |
 
 ## Honest limitations (funnel)
@@ -635,8 +636,8 @@ closed:
    are in [STATE.md](docs/STATE.md) §5. Running the second of those against the
    deployed models closed this gap for the first time, and the answer is not
    flattering: of 414 measured non-binders sitting in the wide library itself,
-   **91% are predicted more potent than their own measured ceiling** (median overshoot
-   1.02 log units). See [STATE.md](docs/STATE.md) §2.
+   **93.0 % are predicted more potent than their own measured ceiling** (median
+   overshoot 0.65 log units). See [STATE.md](docs/STATE.md) §2.
 2. **Tier 2 is a confidence annotation, not orthogonal evidence.** Conformal
    intervals and AD both answer "should I trust *this model*", not "is this
    molecule good", and both are computed in the same ECFP4 space from the same
@@ -702,348 +703,37 @@ Limits on what was built are worth stating plainly:
 
 ---
 
-# v1 — the single-target screen (foundation)
+# v1 — the single-target screen (still runs)
 
-The funnel is built on a shipped v1: a CPU-only retrieval screen
-(`target protein → candidates → drug-likeness → per-target QSAR → ranked dashboard`).
-Its phases and usage follow.
-
-## Phase 1 — target → candidate SMILES
-
-Given a target name (e.g. `EGFR`), the client:
-
-1. resolves it to a ChEMBL target id, preferring the **SINGLE PROTEIN** entry in
-   the requested organism (ChEMBL's own relevance score otherwise ranks protein
-   complexes / PPIs first);
-2. fetches bioactivities with `pchembl_value >= 6` (~1 µM, the usual "active"
-   cutoff) for IC50 / Ki / Kd / EC50, paginating the REST API;
-3. collapses them to one row per molecule (best potency), and drops any SMILES
-   RDKit cannot parse;
-4. caches raw activity pages to `data/cache/*.parquet` so repeat runs are offline.
-
-### Usage
+The funnel was built on a shipped v1: a CPU-only retrieval screen
+(`target protein -> candidates -> drug-likeness -> per-target QSAR -> ranked dashboard`).
+Its CLI still works and its models are still committed, so it is documented here as a
+foundation, not as a recommended path.
 
 ```bash
-pip install -r requirements.txt
-
-# CLI
-python -m src.data.chembl_client EGFR --top 10
-python -m src.data.chembl_client CHEMBL203 --pchembl-gte 7 --max-records 1000
+python -m src.pipeline EGFR --top 15      # full v1 screen for any ChEMBL target
+python -m src.data.chembl_client EGFR --top 10   # just the target -> actives step
 ```
 
-```python
-# Library
-from src.data.chembl_client import get_candidates
-target, candidates = get_candidates("EGFR", max_records=500)
-# candidates: DataFrame[molecule_chembl_id, canonical_smiles, pchembl_value,
-#                       standard_type, n_activities]
-```
+What it does: resolves a target name to a ChEMBL id (preferring the SINGLE PROTEIN
+entry, since ChEMBL's relevance score ranks complexes first), pulls `pchembl_value >= 6`
+activities for IC50/Ki/Kd/EC50, filters on Ro5 + PAINS, predicts potency with a
+per-target HistGradientBoosting regressor, and expands the set with PubChem 2D
+similarity so the model scores molecules it has not seen. Known actives are scored on
+their **measured** potency as a positive control; PubChem analogues are the actual
+output, scored on prediction.
 
-### Tests
+Two target-independent property models ship in `assets/models/property_models.pkl`
+(~3 MB) and are still used by the funnel's MPO axes: **solubility** (ESOL, scaffold-split
+R² 0.86 with RDKit descriptors added to the fingerprint) and **toxicity** (Tox21, any of
+12 assays, scaffold-split ROC-AUC ≈ 0.75). The Tox21 aggregate is a screening alert, not
+a safety verdict, and ESOL is ~1,100 molecules.
 
-```bash
-python -m pytest tests/         # unit tests offline; live smoke test self-skips
-```
-
-## Phase 2 — drug-likeness filtering
-
-Adds RDKit descriptors and two standard gates to any candidate table:
-
-- **Lipinski Rule of 5** — `mw ≤ 500, logp ≤ 5, hbd ≤ 5, hba ≤ 10`; at most one
-  violation allowed (configurable).
-- **PAINS** — pan-assay interference substructures; any match fails.
-
-```python
-from src.data.chembl_client import get_candidates
-from src.filters.druglikeness import apply_druglikeness
-
-target, candidates = get_candidates("EGFR", max_records=500)
-filtered = apply_druglikeness(candidates)   # adds mw, logp, hbd, hba, tpsa,
-                                            # ro5_violations, ro5_pass, pains_pass, druglike
-keep = filtered[filtered["druglike"]]
-```
-
-On EGFR this keeps ~88% of retrieved actives; the rejects are mostly large,
-lipophilic molecules failing two Ro5 criteria at once.
-
-## Phase 3 — per-target activity model (QSAR)
-
-Trains a RandomForest regressor that predicts **pchembl_value** (potency) from
-2048-bit Morgan (ECFP4) fingerprints, on-the-fly for a target from ChEMBL data.
-
-- one **median pchembl per molecule** over the full measured range (not just actives)
-- **scaffold split** for evaluation, so the reported score reflects generalization
-  to new chemotypes (a random split would inflate it)
-- **data-sufficiency gate**: refuses to train below 50 usable molecules
-- trained model cached to `data/models/<target>.pkl`
-
-```bash
-python -m src.models.target_model EGFR
-# Train : 2592 molecules, pchembl range 4.00-11.00
-# Eval  : scaffold-split test n=518  R2=0.557  RMSE=0.932
-```
-
-```python
-from src.models.target_model import train_target_model
-model = train_target_model("EGFR")
-scores = model.predict(["COc1cc2ncnc(Nc3cccc(Br)c3)c2cc1OC"])  # predicted pchembl
-```
-
-**Trade-off:** first-time training on a data-rich target (~2600 molecules) takes
-~50 s on one CPU core. The result is cached, but for the free-hosted dashboard
-we will pre-bake models for a few showcase targets and/or cap training size to
-avoid request timeouts (Phase 5).
-
-## Phase 3b — generic drug-property models (MoleculeNet)
-
-Two static, target-independent models trained once on public MoleculeNet data
-and shipped in `assets/models/property_models.pkl` (~3 MB):
-
-- **Solubility** (ESOL, regression) → predicted logS. Uses Morgan fingerprints
-  **plus RDKit descriptors** (LogP, TPSA, MW, …), which lifts scaffold-split
-  R² from ~0.41 to **0.86** — solubility is driven by physicochemistry, not just
-  substructure.
-- **Toxicity** (Tox21, classification) → probability of a hit in any of the 12
-  assays, a broad "toxicophore alert". Scaffold-split **ROC-AUC ≈ 0.75**.
-
-```bash
-python -m src.models.property_models   # re-train and refresh the bundle
-```
-
-**Honest note:** Tox21 assays are specific mechanisms (nuclear-receptor / stress
-response), so the aggregate is a screening *alert*, not a safety verdict. ESOL is
-only ~1100 molecules — a useful prior, not a lab measurement.
-
-## Phase 4 — end-to-end pipeline + composite scoring
-
-`src/pipeline.py` chains everything together and adds **PubChem similarity
-expansion** so the activity model scores molecules it has never seen:
-
-```
-target -> known actives (P1) -> + novel PubChem analogues
-       -> drug-likeness filter (P2) -> activity prediction (P3)
-       -> composite score -> two ranked tracks
-```
-
-```bash
-python -m src.pipeline EGFR --top 10
-```
-
-Key design decisions (and why):
-
-- **Two tracks, not one list.** `chembl_known` rows are a *positive control*
-  scored on their **measured** potency; `pubchem_novel` rows are the actual
-  screening output scored on the **model prediction**. Mixing them would let
-  measured 0.1 nM binders bury every prediction — correct, but useless as
-  "discovery". Scoring knowns on truth also removes the memorization inflation
-  that otherwise lets training molecules dominate.
-- **Composite = 0.5·activity + 0.2·QED + 0.15·solubility + 0.15·(1 − tox risk)**,
-  where `activity` is pchembl mapped to [0,1] on a fixed potency scale
-  (comparable across targets), QED is RDKit's drug-likeness estimate, and
-  solubility / tox come from the Phase 3b property models. Weights live in
-  `src/pipeline.py` and are easy to retune.
-
-On EGFR this yields ~1900 drug-like known actives (control) plus ~37 novel
-drug-like candidates with predicted pchembl ≈ 7.5–9.0.
-
-## Phase 5 — Streamlit dashboard
-
-```bash
-streamlit run app.py
-```
-
-Enter a target, and the app runs the full pipeline and shows two tabs — novel
-candidates (the discovery) and known actives (the control) — each with molecule
-structures, predicted/measured potency, QED, and the composite score, plus the
-model's scaffold-split metrics.
-
-The activity model is **HistGradientBoosting**, not RandomForest: it scored
-slightly better (R² 0.573 vs 0.557) at ~1/35th the pickle size (1.5 MB vs 54 MB),
-which is what makes shipping a model and running on a 1 GB free host practical.
-EGFR ships pre-baked in `assets/models/` for an instant demo; other targets train
-on first run (~30–40 s) and are cached.
-
-### Deploy to Streamlit Community Cloud (free)
-
-1. Push this repo to GitHub.
-2. On [share.streamlit.io](https://share.streamlit.io), create an app pointing at
-   `app.py` on this branch.
-3. `requirements.txt` and `packages.txt` (system libs for RDKit drawing) are
-   picked up automatically.
-
-Honest deployment caveats: the free tier is 1 vCPU / ~1 GB RAM. Pre-baked targets
-are instant; a cold target does a one-off ~30–40 s fetch-and-train (Streamlit's
-spinner covers it, but a very data-rich target can approach request limits).
-PubChem/ChEMBL calls need outbound network, which the hosted runtime allows.
-
-## How the funnel was built (step by step)
-
-> **Status: built and validated** (STEP 0–9). Every figure and metric below is
-> produced by a seed + script and recorded in [VALIDATION.md](docs/VALIDATION.md); the
-> reasoning behind each choice lives in [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md).
-> This section is the staged record of how it was assembled, credibility-first.
-
-### Why v1 is not enough (the honest starting point)
-
-v1 is a sound *engineering* skeleton with a hollow *scientific* value proposition.
-Four gaps make its output untrustworthy as discovery, and the funnel exists to
-close them — not to pile features on top:
-
-- **"Novel" candidates aren't novel.** PubChem 2D-similarity expansion returns
-  near-analogues of known actives — inside the training scaffold neighborhood — so
-  the headline scaffold-split R² does not apply to them. Interpolation on
-  near-duplicates dressed up as prediction.
-- **No trust signal.** Every prediction is emitted with equal confidence; an
-  in-domain estimate and a wild extrapolation look identical. No uncertainty, no
-  applicability domain.
-- **Unvalidated ranking.** The composite score's weights
-  (`0.5·activity + …`) are validated against no endpoint. A confident-looking
-  ranking with no evidence it enriches for anything.
-- **Censored, biased label.** Regression trains only on *quantified* pchembl, so
-  the model never sees a true inactive and cannot recognize a non-binder — fatal
-  for a tool whose job is to reject bad molecules.
-
-The funnel fixes the trust gaps by construction: selectivity is a genuine
-unsolved problem (not table-stakes potency), its predictions are **checkable
-against measured selectivity**, and they are useless without uncertainty + AD —
-so the build is *forced* to add both.
-
-**One-sentence claim (the finish line).** Turn the v1 single-target screen into a
-closed **cost funnel**: run a large, diverse molecule library through cheap tiers
-(rule filters → ligand-based selectivity scoring → conformal + applicability
-domain) to a shortlist that is **selective *and* in-domain** (stage B, CPU,
-deployed); let a human **pick** a few; run an offline GPU **deep dive**
-(confirmatory structure-based docking + analogue generation) on just those (stage
-A, Colab); then **re-score** everything through the *same* stage-B models — closing
-the loop. *Cheap wide screen → expensive deep dive*, made mechanical.
-
-Why JAK: JAK1/JAK2/JAK3 are highly similar kinases where **isoform selectivity**
-is a genuine, clinically important, unsolved problem (off-target JAK inhibition
-drives immunosuppression/toxicity), and ChEMBL has thousands of per-isoform
-records — enough for per-target QSAR + selectivity + uncertainty + AD **without a GPU**.
-
-### The core reframe: single potency → a validated selectivity gap
-
-> **Note — this reframe was revised on data.** The plan first moved to
-> active/inactive *classification*; the **Gate 0 data audit killed it** (the
-> inactive class is ~75–333 molecules against ~10k actives — see
-> [VALIDATION.md](docs/VALIDATION.md)). The reframe is now regression-based.
-
-v1's model keeps its shape — a per-isoform **pchembl regressor** (the data supports
-it: ~10k molecules each) — but the *decision* changes from single-target potency to
-a **selectivity gap** validated against measured data:
-
-```
-gap (wide):    S(JAK1) = pchembl_pred(JAK1) − max( pchembl_pred(JAK2), pchembl_pred(JAK3) )
-direct (narrow): one regressor for the measured gap, on the cross-measured set
-```
-
-A **hybrid** matches the funnel: the cheap **difference-of-regressors** screens the
-whole library; a **direct gap regressor** (trained on cross-measured molecules)
-re-ranks and validates the survivors. Unlike v1's unvalidated composite, `S` is
-checked against the *measured* gap (Spearman + ≥10×-selective enrichment). The
-non-binder problem that motivated classification is instead carried by the
-**applicability domain** (§AD). Full rationale in
-[DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md); end-to-end flow in [WORKFLOW.md](docs/WORKFLOW.md).
-
-### The funnel (cost tiers)
-
-```
-  WIDE LIBRARY (~10^5 diverse drug-like, target-agnostic)      [cheap, many]
-        |
-  Tier 0  Ro5 + PAINS rules                near-free      10^5 -> 10^5-
-  Tier 1  regressors -> gap S              ms/molecule    10^5 -> 10^3
-  Tier 2  conformal interval + AD (survivors) pricier/mol 10^3 -> 10^2   [B, CPU]
-        |
-  [SELECT] human picks a few                              10^2 -> few
-        |   export loop_contract.json
-        v
-  Tier 3  DEEP DIVE  (docking + generation) expensive/mol few          [A, Colab GPU]
-        |
-        +-- re-score all through the SAME src B modules --> before/after report
-            (loop closes: re-scored analogues re-enter Tier 0)
-```
-
-Ordering rule: the **expensive per-molecule operations (AD, conformal, docking)
-run only after the cheap regressor prunes the library** — that is what makes the
-funnel economics real rather than "score everything expensively".
-
-The headline deliverable is that this loop runs **end-to-end on one real case**:
-a molecule flows B → SELECT → A → re-score, with one report showing the shift in
-the **selectivity gap `S`** and **applicability-domain** status **before vs after** —
-reported as an *in-silico hypothesis requiring wet-lab validation*, never a hit.
-
-### Design constraints carried over from v1
-
-- **CPU-only / zero-cost** for the deployed stage B (~1 vCPU / ~1 GB). GPU lives
-  **only** in the offline Colab notebook (stage A), never in the app.
-- The scoring logic — selectivity gap, conformal intervals, applicability
-  domain — lives in **shared `src` modules imported by both the app
-  and the notebook**, never duplicated. That shared code is what makes "re-score
-  through the same models" real rather than a reimplementation that silently diverges.
-- Reuse the existing featurizer (ECFP4), scaffold split, and Trainer — the
-  funnel is an **additive** extension, not a rewrite.
-
-### Confirmed design decisions (summary)
-
-Locked choices; rationale + rejected alternatives in
-[DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md), mechanics in [WORKFLOW.md](docs/WORKFLOW.md).
-
-- **Funnel = explicit cost tiers:** expensive per-molecule ops (AD, conformal, docking) run *only after* the cheap classifier prunes — the funnel economics, made mechanical.
-- **Wide library:** a ~10^5 diverse, target-agnostic set (ZINC/PubChem), separate from the target's own actives — the honest "wide" top v1 lacked.
-- **Task:** per-isoform **pchembl regression** (reverted from classification on the Gate 0 data audit — no inactive class exists).
-- **Selectivity:** the validated **gap** `S`, **hybrid** — difference-of-regressors screens wide, direct gap regressor re-ranks/validates the survivors.
-- **Uncertainty:** conformal regression → prediction intervals, 90 % coverage, empirically verified.
-- **Applicability domain:** Tanimoto + leverage; propagates to the gap (worst-case) and carries the non-binder burden regression can't. AD-vs-wide is the mechanism, not a bug: apply broadly, trust only in-domain.
-- **Deep dive:** confirmatory **docking** (orthogonal evidence, not an oracle) *then* **generation** (hypothesis-only, AD-filtered) — never a claimed hit.
-- **Loop contract:** versioned JSON pinning model ids + α + code version.
-- **Fallback:** Gate 0 measures cross-measured count; below threshold → pairwise selectivity.
-
-### Staged build plan (credibility-first)
-
-Reordered so the trust machinery (regressors → conformal → AD) is built and
-validated *before* selectivity is stacked on it, and the wide-library + deep-dive
-tiers come after the scoring core is proven. Each step ends with a numeric gate; no
-step advances on a placeholder metric.
-
-| Step | Goal | Adds / touches | Gate (done-when) |
-|------|------|----------------|------------------|
-| **0** | Data go/no-go | `chembl_client` (reuse) → JAK1/2/3 pull | ✅ **done** — 3624 cross-measured; regression + gap (classification killed) |
-| **1** | Credibility pass | `scripts/reproduce.sh`, CI, pinned deps | 5-seed numbers reproduce; CI green |
-| **2** | JAK data layer | 3 cached isoform datasets | per-isoform count + pchembl-distribution table |
-| **3** | Per-isoform regressors | Trainer (reuse), scaffold split + ≥5 seeds | **MAE / RMSE / R² / Spearman** mean ± std |
-| **4** | Selectivity gap (hybrid) | **new** `src/selectivity.py`, `src/loop_contract.py` | hero figure; predicted vs measured gap validated (Spearman + enrichment) |
-| **5** | Conformal uncertainty | **new** `src/conformal.py` | empirical coverage 88–92 % @ 90 % nominal |
-| **6** | Applicability domain | **new** `src/applicability.py` | OOD error > in-domain, margin significant (money plot) |
-| **7** | Wide library + tiered dashboard + SELECT | **new** `src/data/library.py`, extend `app.py` | screen 10^5 → shortlist; export a valid contract file |
-| **8** | Colab deep dive + loop closure | **new** `notebooks/deep_dive.ipynb`, `src/docking.py` | one worked case; docking + gen; before/after gap `S` + AD |
-| **9** | Loop hardening + docs | integration test, VALIDATION.md | full checklist green; loop test passes |
-
-### Definition of "done"
-
-- [x] No placeholder metrics anywhere; every number reproducible from a script + seed.
-- [x] Per-isoform JAK **regressors** trained & evaluated (scaffold split, 5 seeds, MAE/RMSE/R²/Spearman, mean ± std).
-- [x] **Hybrid** selectivity gap `S` implemented and **validated against the measured gap** (Spearman 0.80, 4.5× enrichment); ranking-flip hero figure.
-- [x] Conformal prediction intervals with verified coverage (0.89–0.91 @ 90%); AD flags with the out-of-domain money plot.
-- [x] Wide library screened through the cost tiers to a **selective + in-domain** shortlist; dashboard shows rank + interval + AD badge and exports a chosen case.
-- [x] Colab deep dive runs **hypothesis-only generation** (docking a documented seam) and re-scores through the same `src` models.
-- [x] **The loop:** one documented end-to-end case flows B → SELECT → A → re-score, before vs after in one report + an integration test.
-- [x] README leads with the funnel + hero figures; VALIDATION.md and DESIGN_DECISIONS.md exist; tests + CI + reproduce.sh pass.
-
-## Known limitations
-
-- **No novelty.** Retrieval returns molecules already known to ChEMBL for the
-  target. Generating truly novel structures needs generative models (GPU) and is
-  out of scope for a zero-cost build.
-- **Coverage varies.** Well-studied targets (EGFR, kinases) return hundreds of
-  actives; niche targets may return few or none.
-- **Runtime API dependency.** First fetch needs network to `ebi.ac.uk`; results
-  are cached afterward.
-- **Model applicability domain.** The QSAR regressor is only reliable for
-  chemotypes near its training set. Since Phase 1 currently returns known
-  molecules, the model's real value appears once Phase 4 brings in novel
-  candidates via similarity expansion. Quantified-pchembl labels also skew away
-  from true hard-negatives.
-- **"Novel" is modest.** PubChem 2D-similarity expansion returns mostly close
-  analogues of known actives that happen not to have a measured value in ChEMBL
-  for this target — reasonable follow-up candidates, not de-novo scaffolds.
+> **Why v1 was superseded.** Its ranking was a composite score
+> (`0.5·activity + 0.2·QED + 0.15·solubility + 0.15·(1 − tox)`) whose weights were
+> validated against no endpoint, and its regressor trained only on quantified pchembl,
+> so it never saw a non-binder. The funnel replaced the unvalidated composite with a
+> selectivity gap checked against measured gaps, and added the trust layer (binder gate,
+> applicability domain, conformal intervals) v1 had no way to provide. The potency axis
+> that v1 scored on is the one measured 93.0 % falsified against real non-binders
+> ([STATE.md](docs/STATE.md) §2).
