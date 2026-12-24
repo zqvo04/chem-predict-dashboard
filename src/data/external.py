@@ -131,9 +131,6 @@ def ligand_frame(name: str, root: Path | None = None) -> pd.DataFrame:
 
     collapsed = parseable.drop_duplicates("inchikey").reset_index(drop=True)
     collapsed.attrs = {
-        "dataset": name,
-        "id_kind": SOURCES[name]["id_kind"],
-        "n_payload_ids": len(frame),
         "n_rows_before_collapse": n_rows_before_collapse,
         "n_unparsed": n_unparsed,
     }
