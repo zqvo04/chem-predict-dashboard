@@ -1,0 +1,142 @@
+{
+  "dataset": "davis",
+  "source_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/ligands_can.txt",
+  "id_kind": "pubchem_cid",
+  "committed_release": "ChEMBL_37",
+  "committed_release_retrieved": "2026-07-28",
+  "code_version": "da16276",
+  "script": "scripts/external_overlap_audit.py",
+  "measured_utc": "2026-12-24T17:21:35+00:00",
+  "panel": "jak",
+  "n_rows_before_collapse": 68,
+  "n_unparsed": 0,
+  "n_external": 68,
+  "id_join": {
+    "n_matched_by_dataset_id": null,
+    "n_matched_by_inchikey": 55
+  },
+  "id_join_note": "davis ids are pubchem_cid, not ChEMBL ids, so an id-level match is impossible by construction; store's mol_chembl_id column is entirely NULL \u2014 id side not checked",
+  "targets": {
+    "protein_url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/master/data/davis/proteins.txt",
+    "protein_key_kind": "gene_symbol",
+    "panel_ids": {
+      "JAK1": "CHEMBL2835",
+      "JAK2": "CHEMBL2971",
+      "JAK3": "CHEMBL2148",
+      "PIK3CD": "CHEMBL3130",
+      "PIK3CA": "CHEMBL4005",
+      "PIK3CB": "CHEMBL3145",
+      "PIK3CG": "CHEMBL3267"
+    },
+    "coverage": {
+      "JAK1": true,
+      "JAK2": true,
+      "JAK3": true,
+      "PIK3CD": true,
+      "PIK3CA": true,
+      "PIK3CB": true,
+      "PIK3CG": true
+    },
+    "n_members": 7,
+    "n_covered": 7,
+    "target_coverage_note": "davis keys its protein list by gene_symbol; keys often carry a construct or mutant annotation \u2014 JAK1(JH1domain-catalytic), PIK3CA(E542K) \u2014 and members are matched against the gene symbol before it, so a false here is an absence from the dataset, while a true can be a mutant or single-domain construct rather than the wild-type protein."
+  },
+  "populations": [
+    {
+      "population": "train_JAK1",
+      "n_population": 10463,
+      "n_external": 68,
+      "n_overlap_full": 13,
+      "n_overlap_skeleton": 22,
+      "frac_external_seen": 0.19117647058823528,
+      "n_unparsed": 0,
+      "seal": "JAK1 regressor training set \u2014 committed assets/jak/JAK1.parquet",
+      "n_population_rows": 10468,
+      "frac_population_seen": 0.0012424734779699896
+    },
+    {
+      "population": "train_JAK2",
+      "n_population": 12671,
+      "n_external": 68,
+      "n_overlap_full": 16,
+      "n_overlap_skeleton": 25,
+      "frac_external_seen": 0.23529411764705882,
+      "n_unparsed": 0,
+      "seal": "JAK2 regressor training set \u2014 committed assets/jak/JAK2.parquet",
+      "n_population_rows": 12680,
+      "frac_population_seen": 0.0012627259095572567
+    },
+    {
+      "population": "train_JAK3",
+      "n_population": 7452,
+      "n_external": 68,
+      "n_overlap_full": 18,
+      "n_overlap_skeleton": 29,
+      "frac_external_seen": 0.2647058823529412,
+      "n_unparsed": 0,
+      "seal": "JAK3 regressor training set \u2014 committed assets/jak/JAK3.parquet",
+      "n_population_rows": 7457,
+      "frac_population_seen": 0.0024154589371980675
+    },
+    {
+      "population": "cross_measured",
+      "n_population": 3621,
+      "n_external": 68,
+      "n_overlap_full": 8,
+      "n_overlap_skeleton": 17,
+      "frac_external_seen": 0.11764705882352941,
+      "n_unparsed": 0,
+      "seal": "Molecules measured on all three isoforms \u2014 committed assets/jak/cross_measured.parquet; the selectivity-gap population",
+      "n_population_rows": 3624,
+      "frac_population_seen": 0.0022093344380005524
+    },
+    {
+      "population": "eval_split_eval",
+      "n_population": 3797,
+      "n_external": 68,
+      "n_overlap_full": 3,
+      "n_overlap_skeleton": 3,
+      "frac_external_seen": 0.04411764705882353,
+      "n_unparsed": 0,
+      "seal": "Temporal eval fold \u2014 committed assets/jak/eval_split.parquet, fold == 'eval', sealed by scripts/seal_eval_split.py before the models scored on it (G6)",
+      "n_population_rows": 3797,
+      "frac_population_seen": 0.0007900974453515934
+    },
+    {
+      "population": "sealed_negatives",
+      "n_population": 414,
+      "n_external": 68,
+      "n_overlap_full": 14,
+      "n_overlap_skeleton": 16,
+      "frac_external_seen": 0.20588235294117646,
+      "n_unparsed": 0,
+      "seal": "Censored library molecules sealed as the falsification audit's negative arm \u2014 committed assets/jak/sealed_negatives.parquet, sealed by scripts/seal_measured_negatives.py (G6)",
+      "n_population_rows": 744,
+      "frac_population_seen": 0.033816425120772944
+    },
+    {
+      "population": "measured_negatives_eval",
+      "n_population": 430,
+      "n_external": 68,
+      "n_overlap_full": 6,
+      "n_overlap_skeleton": 6,
+      "frac_external_seen": 0.08823529411764706,
+      "n_unparsed": 0,
+      "seal": "Measured-negative eval fold \u2014 committed assets/jak/measured_negatives.parquet, fold == 'eval'; scaffold-disjoint from the train fold, scoring-only (G6)",
+      "n_population_rows": 430,
+      "frac_population_seen": 0.013953488372093023
+    },
+    {
+      "population": "library",
+      "n_population": 38592,
+      "n_external": 68,
+      "n_overlap_full": 23,
+      "n_overlap_skeleton": 29,
+      "frac_external_seen": 0.3382352941176471,
+      "n_unparsed": 0,
+      "seal": "Wide screening library \u2014 committed assets/library/library.parquet; built from 20 source targets and JAK-shaped, so it is not a neutral population",
+      "n_population_rows": 38594,
+      "frac_population_seen": 0.0005959784411276949
+    }
+  ]
+}
