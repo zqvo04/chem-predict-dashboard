@@ -595,7 +595,7 @@ about the same molecule and the domain check silently returns the wrong answer.
 | [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
 | [VALIDATION.md](docs/VALIDATION.md) | every measured result, gate by gate, with "where this fails" |
 | [STATE.md](docs/STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 91% falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
-| [ROADMAP.md](docs/ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each. Supersedes the five design docs now in [docs/archive/](docs/archive/) |
+| [ROADMAP.md](docs/ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each |
 | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | the data layer's design (D0-D1 built in STEP 16; D3-D4 still design) — the data layer: storing measurements instead of medians, recording which ChEMBL release a campaign was built from, and the migration risk that would invalidate every contract |
 
 ## Honest limitations (funnel)

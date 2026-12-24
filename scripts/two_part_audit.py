@@ -181,10 +181,9 @@ def main() -> None:
         print(f"  {name}:  sealed pass at {casc_pos:.1%} recall {rate:.1%} "
               f"({rate - casc_neg:+.1%})   -> M1 {'PASS' if rate < casc_neg else 'FAIL'}")
 
-    print("\n  M1 alone wires nothing. The Wave 5 rule also requires M2 — what P * gap")
-    print("  does to the selectivity ranking (scripts/ev_gap_audit.py). Both were fixed")
-    print("  in docs/superpowers/plans/2026-08-10-wave-5-ev-wiring-decision.md before")
-    print("  either ran.")
+    print("\n  M1 alone wires nothing. The wiring rule also requires M2 — what P * gap")
+    print("  does to the selectivity ranking (scripts/ev_gap_audit.py). Both thresholds")
+    print("  were fixed before either audit ran; the decision is in STATE.md 2c/2d.")
     print("\n  The BASELINE arm answers a different question — whether using the gate's")
     print("  probability beats ignoring it. The deployed funnel already thresholds on")
     print("  it, so CASCADE is what a wiring decision has to beat.")
