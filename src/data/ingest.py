@@ -26,7 +26,7 @@ import pandas as pd
 from rdkit import Chem, RDLogger
 from rdkit.Chem import Descriptors, Lipinski, QED
 
-from ..standardize import STANDARDIZE_VERSION, standardize_mol
+from ..standardize import STANDARDIZE_VERSION, inchikey_of, standardize_mol
 from . import chembl_client as cc
 from . import db as _db
 
@@ -59,18 +59,13 @@ def _molecule_rows(smiles: pd.Series) -> pd.DataFrame:
     """
     rows = []
     for raw in pd.unique(smiles.dropna()):
-        mol = Chem.MolFromSmiles(raw)
-        if mol is None:
+        key = inchikey_of(raw)
+        if key is None:                              # unparseable, empty parent, or InChI failure
             continue
-        parent = standardize_mol(mol)
-        if parent is None or parent.GetNumAtoms() == 0:
-            continue
-        try:
-            key = Chem.MolToInchiKey(parent)
-        except Exception:                            # RDKit InChI can fail on exotica
-            continue
-        if not key:
-            continue
+        # A key means `inchikey_of` already parsed and standardised this SMILES, so
+        # neither step can fail here. The parent mol is re-derived because the row
+        # still needs it for `parent_smiles` and every physchem descriptor below.
+        parent = standardize_mol(Chem.MolFromSmiles(raw))
         rows.append({
             "inchikey": key,
             "parent_smiles": Chem.MolToSmiles(parent),

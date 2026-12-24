@@ -52,6 +52,41 @@ def standardize_mol(mol: Chem.Mol, tautomer: bool = False) -> Chem.Mol | None:
     return mol
 
 
+def inchikey_of(smiles: str) -> str | None:
+    """InChIKey of the standardised parent — this repo's one definition of identity.
+
+    Every overlap, dedup and cross-source join goes through this function rather
+    than comparing SMILES strings or ChEMBL ids. A ChEMBL id is not an identity: a
+    salt and its parent carry different ids, and the panel catalogue already
+    drifted by 3 and 5 molecules that way (STATE §13a). A SMILES string is not one
+    either, because two spellings of the same structure are two strings.
+
+    It is also what a second source (BindingDB, KIBA, PubChem) can be joined on:
+    the key is canonical, fixed-width and derivable from structure alone. And it
+    keeps the stereo layer that ECFP4 discards (STATE §3d) — enantiomers share the
+    14-character skeleton block but differ after it, so a caller can ask either
+    question without the fingerprint's blindness.
+
+    Returns None when the SMILES does not parse, when standardisation leaves an
+    empty parent, or when InChI generation fails. A None is a reject the caller
+    must count, not a molecule it may drop silently: dropping them understates the
+    set being measured.
+    """
+    if not isinstance(smiles, str):
+        return None
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    parent = standardize_mol(mol)
+    if parent is None or parent.GetNumAtoms() == 0:
+        return None
+    try:
+        key = Chem.MolToInchiKey(parent)
+    except Exception:                      # RDKit InChI can fail on exotica
+        return None
+    return key or None
+
+
 def standardize(smiles: str, tautomer: bool = False) -> str | None:
     """Canonical SMILES of the neutral parent, or None if unparseable.
 

@@ -268,3 +268,14 @@ def test_committed_export_matches_the_documented_row_counts():
     assert m["tables"]["assay"]["rows"] == 5207
     assert m["tables"]["library_member"]["rows"] == 38592
     assert m["schema_version"] == _db.SCHEMA_VERSION
+
+
+def test_ingest_identity_matches_inchikey_of():
+    """Ingest derives identity from the shared `inchikey_of`, not its own copy of
+    the standardise-then-InChIKey steps — one definition, one place to change it.
+    The unparseable SMILES is a reject here, so it contributes no row at all."""
+    from src.standardize import inchikey_of
+
+    rows = ingest._molecule_rows(pd.Series(["CCO", "CC(=O)O.[Na+]", "nonsense"]))
+    assert list(rows["inchikey"]) == [k for k in
+        (inchikey_of("CCO"), inchikey_of("CC(=O)O.[Na+]")) if k]
