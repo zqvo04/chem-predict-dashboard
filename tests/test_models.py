@@ -70,6 +70,10 @@ def test_training_gate_rejects_tiny_targets(monkeypatch):
         tm.train_target_model("whatever", use_cache=False)
 
 
+# Deliberately live, like test_pubchem_name.test_live_name_lookup: it asserts what a
+# real service returns, so stubbing its seam would delete the test rather than fix it.
+# tests/conftest.py fails every unmarked test that reaches requests.get.
+@pytest.mark.live_network
 def test_live_train_egfr():
     try:
         model = tm.train_target_model("EGFR", max_records=800, use_cache=False)

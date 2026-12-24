@@ -52,6 +52,10 @@ def test_target_ranking_prefers_single_protein_human(monkeypatch):
     assert ranked[0].chembl_id == "C3"
 
 
+# Deliberately live, like test_pubchem_name.test_live_name_lookup: it asserts what a
+# real service returns, so stubbing its seam would delete the test rather than fix it.
+# tests/conftest.py fails every unmarked test that reaches requests.get.
+@pytest.mark.live_network
 @pytest.mark.parametrize("query,expected_id", [("EGFR", "CHEMBL203")])
 def test_live_smoke(query, expected_id):
     try:

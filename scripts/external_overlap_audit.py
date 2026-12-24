@@ -188,11 +188,13 @@ def _targets_block(name: str) -> dict:
     key_kind = external.SOURCES[name]["protein_key_kind"]
 
     if key_kind == "gene_symbol":
-        caveat = ("keys carry the construct assayed, not the protein — "
-                  "JAK1(JH1domain-catalytic), PIK3CA(E542K) — and members are matched "
-                  "against the gene symbol before that annotation, so a false here is "
-                  "an absence from the dataset and `matched_keys` says which "
-                  "constructs each true stands on")
+        caveat = ("a key is a gene symbol that may stand alone (PIK3CB) or may name "
+                  "the construct or mutant assayed (JAK1(JH1domain-catalytic), "
+                  "PIK3CA(E542K)), and members are matched against the symbol before "
+                  "any annotation, so a false here is an absence from the dataset "
+                  "while `matched_keys` shows what each true stands on — for the "
+                  "three JAK members, catalytic- and pseudokinase-domain constructs "
+                  "rather than the full-length protein")
     else:
         caveat = ("members are matched against those keys by gene name, which cannot "
                   f"match a {key_kind} even when the protein is in the dataset — a "
@@ -342,12 +344,22 @@ def write_report(report: dict, path: Path) -> None:
     The second is the working tree. `code_version` is `git rev-parse --short HEAD`,
     so a report written from a dirty tree stamps a commit that could not have
     produced it — a reader who checks out that SHA gets different code and cannot
-    reproduce the number. Committing first is then the only way to produce a report,
-    which is the discipline the two-commit order asks for, no longer depending on
-    whoever runs this next remembering it. A refusal rather than a `dirty: true`
-    field on purpose: this repo refuses rather than annotates, the seal scripts
-    included, and an artifact that records its own untrustworthiness is still one
-    somebody will quote.
+    reproduce the number. Committing the code first is now the only way to get a
+    report out of this script, which is the discipline the two-commit order asks for
+    without depending on whoever runs it next remembering. A refusal rather than a
+    `dirty: true` field on purpose: this repo refuses rather than annotates, the seal
+    scripts included, and an artifact that records its own untrustworthiness is still
+    one somebody will quote.
+
+    **What the second refusal does not cover.** Git sees tracked files, and two of
+    this measurement's inputs are gitignored: the external protein and ligand cache
+    under `data/external/` and the evidence store `data/chem.duckdb` (.gitignore).
+    The target coverage reads the first and the id join reads the second, so a stale
+    or hand-edited cache or store still yields a report that a clean SHA vouches for.
+    Closing that needs the inputs' own digests in the report, which is a separate
+    decision; the limit is stated here rather than papered over. What the check does
+    cover is every tracked file — the script, the overlap engine, the fetcher and the
+    committed assets the populations are read from.
     """
     dirty = _dirty_paths()
     if dirty:

@@ -1,11 +1,15 @@
 """The suite is offline, and this is what enforces it rather than hoping.
 
-Exactly one module in `src/` uses the network (`src/data/external.py`) and every test
-of it replaces `_download`, the seam it was given for that purpose. That is a
-convention, and a convention is kept only until someone calls `fetch_proteins` or
+Four call sites in `src/` reach the network, each behind a seam its tests replace:
+`external._download` (the one module that fetches the external benchmarks),
+`chembl_client` and `pubchem_client`, and `models/property_models`. Replacing the seam
+is a convention, and a convention is kept only until someone calls `fetch_proteins` or
 `chembl_client` directly from a test: the suite then quietly starts depending on a
 network, and nobody finds out until it is run somewhere without one — or until a test
 asserts against whatever a live service returned that day.
+
+All four call `requests.get` through the module attribute, which is why patching that
+one name covers every one of them.
 
 So `requests.get` is replaced for every test with a function that fails the test,
 naming the URL it was called with. A test that means to reach a real service says so

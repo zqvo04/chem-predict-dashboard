@@ -169,3 +169,22 @@ def test_every_true_carries_the_keys_it_stands_on(monkeypatch):
     assert all(bool(block["matched_keys"][m]) == seen
                for m, seen in block["coverage"].items())
     assert "matched_keys" in block["target_coverage_note"]
+
+
+def test_two_panels_sharing_a_member_name_refuse_rather_than_merge(monkeypatch):
+    """Last-wins would answer for one panel's member while counting both.
+
+    The block merges every registered panel's members into one mapping keyed by name,
+    which is right while the panels are disjoint and silently lossy the day a third
+    panel reuses a name: `n_members` would undercount the targets the block claims to
+    have answered for, and one panel's member would carry the other's id.
+    """
+    collide = {"a": SimpleNamespace(members=(("JAK1", "CHEMBL2835"),)),
+               "b": SimpleNamespace(members=(("JAK1", "CHEMBL9999"),))}
+    monkeypatch.setattr(audit, "PANELS", collide)
+    monkeypatch.setattr(
+        audit.external, "target_matches",
+        lambda *a, **k: pytest.fail("matched before noticing the collision"))
+
+    with pytest.raises(SystemExit, match="share a member name"):
+        audit._targets_block("davis")

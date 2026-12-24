@@ -187,14 +187,17 @@ def target_matches(
     The keys are the evidence a bare boolean cannot carry, and for this measurement
     they are the difference between a fact and a hedge: Davis holds JAK2 and JAK3
     *only* as `JAK2(JH1domain-catalytic)` and `JAK3(JH1domain-catalytic)`, so "present"
-    there means a single catalytic-domain construct, not the full-length protein. A
-    report that said only `true` would leave its reader re-fetching the protein list to
-    learn that — which is the whole point of writing the report down.
+    there means a single catalytic-domain construct, not the full-length protein —
+    while PIK3CB, PIK3CD and PIK3CG match bare symbols with no annotation at all. Which
+    of the two a `true` is cannot be guessed, and a report that said only `true` would
+    leave its reader re-fetching the protein list to find out — which is the whole
+    point of writing the report down.
 
-    **Why the gene symbol rather than the whole key.** Davis names a construct, not a
-    protein: its keys are `JAK1(JH1domain-catalytic)`, `PIK3CA(E542K)`, `ABL1(F317I)p`
-    — a gene symbol, an optional construct or mutant in parentheses, an optional `p`
-    for phosphorylated. Matching whole keys reported JAK1, JAK2 and JAK3 absent from
+    **Why the gene symbol rather than the whole key.** A Davis key is a gene symbol
+    that may stand alone (`PIK3CB`) or may name the construct assayed
+    (`JAK1(JH1domain-catalytic)`, `PIK3CA(E542K)`, `ABL1(F317I)p` — an optional
+    construct or mutant in parentheses, an optional `p` for phosphorylated). Matching
+    whole keys reported JAK1, JAK2 and JAK3 absent from
     the real Davis list, which contains all three; that is a false negative on this
     function's whole question, on the one dataset D1 would use for the JAK panel, so
     the annotation is dropped before the comparison. The comparison itself is then
