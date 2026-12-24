@@ -8,4 +8,4 @@ and the same ranking scores a higher raw enrichment each round.
 
 | Case | Panel | Indication | Rounds | Last acquired hit | vs random | Enrichment (% of ceiling) |
 |---|---|---|---:|---:|---:|---:|
-| [jak-autoimmune](assets/cases/jak-autoimmune/program.md) | jak | autoimmune | 3 | 88.6% | +74.3% | 6.20x (89%) |
+| [jak-autoimmune](../assets/cases/jak-autoimmune/program.md) | jak | autoimmune | 3 | 88.6% | +74.3% | 6.20x (89%) |

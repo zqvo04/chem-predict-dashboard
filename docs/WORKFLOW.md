@@ -3,7 +3,7 @@
 The full end-to-end system, stage by stage: what data enters, what transforms
 it, what comes out, and which module owns each step. This is the "what/how"
 companion to [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) (the "why") and the
-[README roadmap](README.md#how-the-funnel-was-built-step-by-step) (the
+[README roadmap](../README.md#how-the-funnel-was-built-step-by-step) (the
 summary).
 
 **Legend.** `[reuse]` = exists in v1, used as-is or with a small change.
@@ -384,7 +384,7 @@ run back down the funnel — a cycle, not a one-way street. Honest deliverable: 
 Trust machinery (regressors → conformal → AD) is built and gated *before*
 selectivity is stacked on it; the wide-library and deep-dive tiers come after the
 scoring core is validated. Full step table with gates:
-[README roadmap](README.md#staged-build-plan-credibility-first).
+[README roadmap](../README.md#staged-build-plan-credibility-first).
 
 ```
 Gate 0  data go/no-go  [DONE — 3624 cross-measured, gap signal ample]

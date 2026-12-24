@@ -4,7 +4,7 @@
 
 이 문서는 `DMTA_DESIGN.md` · `IMPROVEMENT_PLAN.md` · `E2E_COMPLETION.md` ·
 `PHASE3_DESIGN.md` · `DIAGNOSIS.md` 다섯 문서를 대체한다. 원본은
-[`docs/archive/`](docs/archive/)에 있으며, 삭제하지 않은 이유는 §1에 있다.
+[`archive/`](archive/)에 있으며, 삭제하지 않은 이유는 §1에 있다.
 
 작성: 2026-08-03
 

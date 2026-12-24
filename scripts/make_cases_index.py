@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate CASES.md from the committed case files.
+"""Generate docs/CASES.md from the committed case files.
 
 Generated, never hand-written: an index maintained by hand drifts from the cases it
 indexes, and the whole point of committing the case is that the file is the record.
@@ -78,11 +78,12 @@ def main() -> None:
                      f"({last['enrichment'] / last['enrichment_ceiling']:.0%})")
         else:
             hit = adv = share = "—"
-        lines.append(f"| [{card['case_id']}](assets/cases/{directory.name}/program.md) "
+        lines.append(f"| [{card['case_id']}](../assets/cases/{directory.name}/program.md) "
                      f"| {card['panel']} | {card['indication']} | {len(rounds)} "
                      f"| {hit} | {adv} | {share} |")
-    (ROOT / "CASES.md").write_text("\n".join(lines) + "\n")
-    print(f"Wrote {ROOT / 'CASES.md'}")
+    output = ROOT / "docs" / "CASES.md"
+    output.write_text("\n".join(lines) + "\n")
+    print(f"Wrote {output}")
 
 
 if __name__ == "__main__":

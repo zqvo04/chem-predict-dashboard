@@ -48,6 +48,7 @@ def test_an_off_target_with_no_evidence_entry_is_rejected():
 def test_the_index_refuses_to_write_on_a_violation(tmp_path, monkeypatch):
     import scripts.make_cases_index as index
 
+    (tmp_path / "docs").mkdir()
     bad = tmp_path / "bad-case"
     bad.mkdir()
     (bad / "panel.json").write_text(json.dumps(
@@ -57,4 +58,25 @@ def test_the_index_refuses_to_write_on_a_violation(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "ROOT", tmp_path)
     with pytest.raises(SystemExit):
         index.main()
-    assert not (tmp_path / "CASES.md").exists()
+    assert not (tmp_path / "docs" / "CASES.md").exists()
+
+
+def test_the_index_is_written_under_docs(tmp_path, monkeypatch):
+    import scripts.make_cases_index as index
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    cases = tmp_path / "cases"
+    case = cases / "sample"
+    case.mkdir(parents=True)
+    (case / "panel.json").write_text(json.dumps(
+        {"case_id": "sample", "panel": "jak", "indication": "x", "offs": [],
+         "anti_target_evidence": {}}))
+    monkeypatch.setattr(index, "CASES", cases)
+    monkeypatch.setattr(index, "ROOT", tmp_path)
+
+    index.main()
+
+    generated = docs / "CASES.md"
+    assert generated.is_file()
+    assert "[sample](../assets/cases/sample/program.md)" in generated.read_text()
