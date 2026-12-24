@@ -32,6 +32,36 @@ def test_empty_payload_raises_rather_than_returning_empty(tmp_path, monkeypatch)
         external.fetch_ligands("davis", root=tmp_path)
 
 
+def test_empty_cache_raises_like_an_empty_download(tmp_path, monkeypatch):
+    """The refusal has to be true of the disk as well as of the network.
+
+    A cache holding `{}` is valid JSON, so without this the empty set walks in by the
+    other door and `ligand_frame` yields a zero-row frame — a zero overlap produced by
+    not having the data, which is the one result this module may not produce quietly.
+    """
+    path = tmp_path / "data" / "external" / "davis" / "ligands.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{}")
+    monkeypatch.setattr(external, "_download", lambda url: pytest.fail("downloaded"))
+    with pytest.raises(RuntimeError, match="empty"):
+        external.fetch_ligands("davis", root=tmp_path)
+
+
+def test_corrupt_cache_raises_naming_the_path(tmp_path, monkeypatch):
+    """An interrupted write leaves a truncated file; the refusal must say which file."""
+    path = tmp_path / "data" / "external" / "davis" / "ligands.json"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"1": "CC')
+    monkeypatch.setattr(external, "_download", lambda url: pytest.fail("downloaded"))
+    with pytest.raises(RuntimeError, match=str(path)):
+        external.fetch_ligands("davis", root=tmp_path)
+
+
+def test_unknown_dataset_raises(tmp_path):
+    with pytest.raises(RuntimeError, match="unknown"):
+        external.fetch_ligands("bindingdb", root=tmp_path)
+
+
 def test_cache_hit_does_not_download(tmp_path, monkeypatch):
     path = tmp_path / "data" / "external" / "davis" / "ligands.json"
     path.parent.mkdir(parents=True)

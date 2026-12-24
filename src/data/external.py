@@ -91,18 +91,43 @@ def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
     most consequential finding this plan can emit, and an empty external set would
     produce it without any measurement having happened. A failed fetch has to look
     like a failure, never like a clean result.
+
+    **The cache is validated exactly as the download is.** Both paths produce one
+    `payload` and meet the same check, because a cache holding `{}`, a JSON list, or
+    a half-written file left by an interrupted `write_text` would otherwise walk the
+    empty set in through the other door — the refusal above would be true of the
+    network and false of the disk. A cache that does not parse refuses by name and
+    path and says to delete it, rather than surfacing a `json.JSONDecodeError` that
+    names neither.
+
+    `root` defaults to the process's working directory, so the default cache lives at
+    `./data/external/<name>/ligands.json`. A call made from a subdirectory therefore
+    writes a *second* cache tree rather than reusing the repository's — run the audit
+    from the repository root, or pass `root` explicitly.
     """
     if name not in SOURCES:
         raise RuntimeError(f"unknown external dataset {name!r}; known: {sorted(SOURCES)}")
     cache = Path(root or ".") / "data" / "external" / name / "ligands.json"
-    if cache.exists():
-        return json.loads(cache.read_text())
 
-    payload = _download(SOURCES[name]["url"])
+    cached = cache.exists()
+    if cached:
+        origin = f"cached ligand list at {cache}"
+        try:
+            payload = json.loads(cache.read_text())
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"{name}: {origin} is not valid JSON ({exc}); delete it and re-fetch"
+            ) from exc
+    else:
+        origin = "downloaded ligand list"
+        payload = _download(SOURCES[name]["url"])
+
     if not isinstance(payload, dict) or not payload:
-        raise RuntimeError(f"{name}: downloaded ligand list is empty or not a mapping")
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps(payload))
+        raise RuntimeError(f"{name}: {origin} is empty or not a mapping")
+
+    if not cached:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(payload))
     return payload
 
 
