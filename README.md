@@ -595,8 +595,8 @@ about the same molecule and the domain check silently returns the wrong answer.
 | [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
 | [VALIDATION.md](docs/VALIDATION.md) | every measured result, gate by gate, with "where this fails" |
 | [STATE.md](docs/STATE.md) | **measurement only, no plans** — what has been measured and what has been falsified: the funnel's 93.0 % falsification rate against measured non-binders, what the achiral fingerprint collapses, the oracle populations, and the objective function's unrecorded assumptions |
-| [ROADMAP.md](docs/ROADMAP.md) | **the single design document** — direction, the full pipeline (target rationale through prospective registration), sequencing, gates, and open questions paired with the measurement that would settle each |
-| [2026-12-24-expansion-plan.md](docs/superpowers/specs/2026-12-24-expansion-plan.md) | **the current plan** — what gets widened and what does not: the single-target profile axis, the options weighed and declined, chirality handling, the Colab factories, and the open questions |
+| [ROADMAP.md](docs/ROADMAP.md) | **the standing constraints** — the settled design decisions (D1–D14), the gates (G0–G12), the full pipeline, what is out of scope, and the risks. Direction and sequencing are delegated to the expansion plan |
+| [2026-12-24-expansion-plan.md](docs/superpowers/specs/2026-12-24-expansion-plan.md) | **the direction document — read this first** — what gets widened and what does not: the single-target profile axis, the options weighed and declined, chirality handling, the Colab factories, the ordered work plan with its status, and the open questions |
 | [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | the data layer's design (D0-D1 built in STEP 16; D3-D4 still design) — the data layer: storing measurements instead of medians, recording which ChEMBL release a campaign was built from, and the migration risk that would invalidate every contract |
 
 ## Honest limitations (funnel)
@@ -649,7 +649,7 @@ closed:
    small.** Of the 12 measured non-binders that reach Tier 2 through the gate, the
    potency floor and the top-5% gap band, the applicability domain quarantines 8 as
    `uncertain`. It is the one tier with external evidence that it earns its cost
-   ([STATE.md](docs/STATE.md) §2; the plan that follows is [ROADMAP.md](docs/ROADMAP.md) §5).
+   ([STATE.md](docs/STATE.md) §2; the novelty argument that follows is [ROADMAP.md](docs/ROADMAP.md) §5).
 3. **No GPU workload actually executes.** `src/generate.py` is a deterministic CPU
    RDKit decorator; re-scoring runs the same sklearn models as Stage B. Docking
    (`src/docking.py`) is referenced in the module map as `future` and does not
