@@ -96,9 +96,10 @@ def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
     `payload` and meet the same check, because a cache holding `{}`, a JSON list, or
     a half-written file left by an interrupted `write_text` would otherwise walk the
     empty set in through the other door — the refusal above would be true of the
-    network and false of the disk. A cache that does not parse refuses by name and
-    path and says to delete it, rather than surfacing a `json.JSONDecodeError` that
-    names neither.
+    network and false of the disk. A cache that cannot be read back refuses by name
+    and path and says to delete it — whether it fails to decode as UTF-8 or fails to
+    parse as JSON, since both are the same corruption to the caller — rather than
+    surfacing a decode error that names neither.
 
     `root` defaults to the process's working directory, so the default cache lives at
     `./data/external/<name>/ligands.json`. A call made from a subdirectory therefore
@@ -114,9 +115,10 @@ def fetch_ligands(name: str, root: Path | None = None) -> dict[str, str]:
         origin = f"cached ligand list at {cache}"
         try:
             payload = json.loads(cache.read_text())
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise RuntimeError(
-                f"{name}: {origin} is not valid JSON ({exc}); delete it and re-fetch"
+                f"{name}: {origin} cannot be read back as JSON ({exc}); "
+                "delete it and re-fetch"
             ) from exc
     else:
         origin = "downloaded ligand list"

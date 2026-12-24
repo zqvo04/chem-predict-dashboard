@@ -57,6 +57,21 @@ def test_corrupt_cache_raises_naming_the_path(tmp_path, monkeypatch):
         external.fetch_ligands("davis", root=tmp_path)
 
 
+def test_undecodable_cache_raises_naming_the_path(tmp_path, monkeypatch):
+    """Not every corrupt cache is still UTF-8.
+
+    A truncated `json.dumps` always decodes, so the JSON-parse refusal alone leaves a
+    file corrupted into non-UTF-8 bytes raising a bare UnicodeDecodeError that names
+    neither the dataset nor the file. Same corruption to the caller, same refusal.
+    """
+    path = tmp_path / "data" / "external" / "davis" / "ligands.json"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"\xff\xfe\x00not json")
+    monkeypatch.setattr(external, "_download", lambda url: pytest.fail("downloaded"))
+    with pytest.raises(RuntimeError, match=str(path)):
+        external.fetch_ligands("davis", root=tmp_path)
+
+
 def test_unknown_dataset_raises(tmp_path):
     with pytest.raises(RuntimeError, match="unknown"):
         external.fetch_ligands("bindingdb", root=tmp_path)
