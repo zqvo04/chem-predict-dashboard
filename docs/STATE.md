@@ -1060,6 +1060,136 @@ tests/test_app_smoke.py::test_campaign_mode_opens_a_panel_then_screens_it
 
 ---
 
+## 16. 외부 데이터셋 중복 (D0) — 봉인 모집단이 이미 겹쳐 있다 (2026-12-24 측정)
+
+**왜 쟀는가.** D1은 외부 친화도 행렬을 측정 음성으로 투입하자는 제안이고 D2는 그 라벨로
+assay-matched 재학습을 하자는 제안이다. 둘 다 "그 외부 분자들이 우리가 **채점하는**
+모집단 안에 이미 앉아 있는가"를 모르는 채로는 근거가 아니라 추측이다. 그래서 투입 전에,
+수치가 나오기 전에 멈출 조건을 먼저 적고 쟀다 — 봉인 모집단(`eval_split`의 eval fold,
+`sealed_negatives`, `measured_negatives`의 eval fold) 중복이 **0이 아니면 누출 소견이고
+D1은 거기서 멈춘다**(CLAUDE.md §5).
+
+**측정 방식.** 동일성은 **InChIKey**다 — SMILES도 ChEMBL id도 아니다(§13a의 3·5개 드리프트).
+전체 키(full)와 14자 골격 블록(skeleton) 둘 다 센다. 입체이성질체는 골격만 같고 전체 키는
+다르므로 누출 관점의 겹침은 골격 쪽이고, 중복 제거가 원하는 것은 전체 키 쪽이다(§3d).
+
+측정일 **2026-12-24** · 코드 `9199009` · 스크립트 `scripts/external_overlap_audit.py` ·
+커밋된 쪽 릴리스 **ChEMBL_37 (2026-07-28 fetch)**. 외부 쪽은 DeepDTA 저장소의
+`ligands_can.txt` 두 파일이며 **같은 provenance가 아니다 — 이 표는 둘을 합치지 않는다.**
+리포트 원본은 `assets/overlap/davis.json` · `assets/overlap/kiba.json`.
+
+**스위트.** 이 측정 시점의 `python -m pytest tests/ -q`는 **301 passed · 1 failed · 1 skipped**
+(수집 303). 실패 1건은 §15f의 그 상태 의존 테스트로 깨끗한 체크아웃에서는 항상 실패하며
+D0와 무관하다. 건너뛴 1건은 PubChem에 닿지 못할 때 스스로 건너뛰는
+`tests/test_pubchem_name.py::test_live_name_lookup`이다.
+
+### 16a. Davis — 외부 68분자 (행 68 → 고유 키 68, 파싱 실패 0)
+
+| 모집단 | n (고유 키) | 전체 키 | 골격 | 외부 중 본 비율 | 모집단 중 본 비율 | 봉인 |
+|---|---|---|---|---|---|---|
+| `train_JAK1` | 10,463 (행 10,468) | 13 | 22 | 19.1 % | 0.124 % | `assets/jak/JAK1.parquet` — 학습셋 |
+| `train_JAK2` | 12,671 (행 12,680) | 16 | 25 | 23.5 % | 0.126 % | `assets/jak/JAK2.parquet` — 학습셋 |
+| `train_JAK3` | 7,452 (행 7,457) | 18 | 29 | 26.5 % | 0.242 % | `assets/jak/JAK3.parquet` — 학습셋 |
+| `cross_measured` | 3,621 (행 3,624) | 8 | 17 | 11.8 % | 0.221 % | `assets/jak/cross_measured.parquet` — gap 모집단 |
+| **`eval_split_eval`** | 3,797 | **3** | **3** | 4.4 % | 0.079 % | `assets/jak/eval_split.parquet` fold=eval · `seal_eval_split.py` (G6) |
+| **`sealed_negatives`** | 414 (행 744) | **14** | **16** | 20.6 % | **3.38 %** | `assets/jak/sealed_negatives.parquet` · `seal_measured_negatives.py` (G6) |
+| **`measured_negatives_eval`** | 430 | **6** | **6** | 8.8 % | 1.40 % | `assets/jak/measured_negatives.parquet` fold=eval (G6) |
+| `library` | 38,592 (행 38,594) | 23 | 29 | 33.8 % | 0.060 % | `assets/library/library.parquet` — JAK 모양, 중립 모집단이 아니다 |
+
+id 조인: InChIKey 일치 **55** / 68 · dataset id 일치 **측정 못 함**(16d).
+
+### 16b. KIBA — 외부 2,065분자 (행 2,111 → 고유 키 2,065, 파싱 실패 0)
+
+| 모집단 | n (고유 키) | 전체 키 | 골격 | 외부 중 본 비율 | 모집단 중 본 비율 | 봉인 |
+|---|---|---|---|---|---|---|
+| `train_JAK1` | 10,463 (행 10,468) | 12 | 21 | 0.58 % | 0.115 % | `assets/jak/JAK1.parquet` — 학습셋 |
+| `train_JAK2` | 12,671 (행 12,680) | 242 | 255 | 11.7 % | 1.91 % | `assets/jak/JAK2.parquet` — 학습셋 |
+| `train_JAK3` | 7,452 (행 7,457) | 239 | 254 | 11.6 % | 3.21 % | `assets/jak/JAK3.parquet` — 학습셋 |
+| `cross_measured` | 3,621 (행 3,624) | 9 | 16 | 0.44 % | 0.249 % | `assets/jak/cross_measured.parquet` — gap 모집단 |
+| **`eval_split_eval`** | 3,797 | **2** | **2** | 0.10 % | 0.053 % | `assets/jak/eval_split.parquet` fold=eval · `seal_eval_split.py` (G6) |
+| **`sealed_negatives`** | 414 (행 744) | **286** | **290** | 13.9 % | **69.1 %** | `assets/jak/sealed_negatives.parquet` · `seal_measured_negatives.py` (G6) |
+| **`measured_negatives_eval`** | 430 | **66** | **69** | 3.2 % | **15.3 %** | `assets/jak/measured_negatives.parquet` fold=eval (G6) |
+| `library` | 38,592 (행 38,594) | 646 | 705 | 31.3 % | 1.67 % | `assets/library/library.parquet` — JAK 모양, 중립 모집단이 아니다 |
+
+id 조인: InChIKey 일치 **1,291** / 2,065 · dataset id 일치 **측정 못 함**(16d).
+
+### 16c. 사전등록한 중단 조건이 발동했다 — D1은 명세대로는 진행 못 한다
+
+**봉인 모집단 6개 수치가 전부 0이 아니다.** 가장 큰 것은 KIBA × `sealed_negatives`로,
+봉인된 drug-like 비결합자 **414개 중 286개(69.1 %)**가 KIBA 안에 이미 있다. 그 414개는
+**§2의 93.0 % 반증 수치가 채점되는 바로 그 모집단**이다. KIBA는 측정 음성 eval fold
+430개 중 **66개(15.3 %)**도 담고 있고, Davis도 같은 세 모집단에 각각 3·14·6개로 0이 아니다.
+
+여기서 두 가지를 **섞지 않는 것이 정직한 부분이다.**
+
+- **커밋된 수치 중 무효가 되는 것은 하나도 없다.** 이 저장소는 Davis도 KIBA도 **학습한 적이
+  없다.** 겹침은 이 저장소가 ChEMBL에서 **스스로 봉인한** 모집단과 외부 세트 사이의 것이고,
+  양쪽이 같은 공개 문헌을 길어 올린 결과다. 93.0 % 반증도, 1-NN 베이스라인 0.779 vs
+  0.782도, 게이트 36.0 %도 그대로 서 있다 — 전부 오늘(§15) 자릿수까지 재측정됐다.
+- **그러나 D1을 명세대로 하면 그 수치가 의미를 잃는다.** 외부 친화도 행렬을 측정 음성으로
+  투입하면, **반증 감사가 채점하는 모집단의 69 %를 학습하게 된다.** 그때 93.0 %는 예측의
+  검증이 아니라 **자기 학습셋의 측정**이 된다. 무의미해지는 수치를 이름으로 적어 둔다:
+  **§2의 93.0 % 반증 수치**다. 따라서 D1은 여기서 멈춘다.
+
+**D1이 무엇이 될지는 이 절이 정하지 않는다.** 이 절은 그 결정의 입력일 뿐이다 — 414를
+영구 봉인으로 두는 D11과의 충돌이 실재한다는 것, 그리고 그 결정이 수치 위에서 이루어진다는
+것까지가 D0의 산출물이다.
+
+### 16d. id 조인은 돌리지 못했다 — 그리고 그것은 결과가 아니라 부재다
+
+두 리포트 모두 `n_matched_by_dataset_id: null`이다. **비교를 돌리지 못했다**는 뜻이며,
+리포트가 적은 이유는 이렇다: 증거 저장소의 `molecule.mol_chembl_id`가 **75,870행 전부
+비어 있다** — `src/data/ingest.py:73`에서 `None`으로 하드코딩돼 있어 id 수준 조인은 **붙일
+대상 자체가 없다.** Davis는 그 위에 한 겹 더 있다 — id가 PubChem CID라 ChEMBL id와의 일치는
+**구조상 불가능**하다.
+
+이 행이 비어 있는 것은 측정의 구멍이 아니라 **CLAUDE.md §5 동일성 규칙의 귀결이다.**
+ChEMBL id를 동일성으로 쓰지 말라는 규칙이 있기에 저장소가 그 열을 채우지 않는다. 다만
+대가가 있다: **InChIKey 조인이 id 조인과 일치하는지는 검증되지 않았다.** 그것은 일치한다는
+결과가 아니라 **재지 못한 자리**다. InChIKey 쪽 숫자(Davis 55 / 68, KIBA 1,291 / 2,065)는
+홀로 서 있고, 대조군이 없다.
+
+### 16e. 타깃 커버리지 — Davis 7/7, KIBA 0/7. 그러나 0은 부재가 아니다
+
+| 데이터셋 | 단백질 키 종류 | 패널 7종 중 포함 | 이 숫자가 말하는 것 |
+|---|---|---|---|
+| Davis | gene symbol | **7 / 7** | 7종 전부 등장. 단, 무엇으로 등장했는지는 아래 |
+| KIBA | UniProt accession | **0 / 7** | **매칭 방식의 실패이지 부재의 증거가 아니다** |
+
+**KIBA의 0을 "단백질이 없다"로 읽으면 안 된다.** Davis는 단백질 목록을 gene symbol로,
+KIBA는 UniProt accession으로 키잉한다. 이 측정은 멤버를 gene 이름으로 맞추므로 accession
+키와는 **단백질이 실제로 들어 있어도** 맞을 수 없다. 이를 푸는 데 필요한 gene→accession
+매핑을 이 측정은 **일부러 만들어내지 않았다** — 없는 매핑을 지어내는 것이 §5가 금지하는
+"그럴듯한 숫자" 쪽이기 때문이다.
+
+**Davis의 7/7도 불리언만 인용하면 사라지는 단서를 달고 있다.** 리포트의 `matched_keys`가
+각 true가 무엇 위에 서 있는지 적는다:
+
+```
+JAK1   JAK1(JH1domain-catalytic), JAK1(JH2domain-pseudokinase)
+JAK2   JAK2(JH1domain-catalytic)
+JAK3   JAK3(JH1domain-catalytic)
+PIK3CB / PIK3CD / PIK3CG   유전자 심볼 단독
+PIK3CA PIK3CA 외 변이체 9종 (C420R·E542K·E545A·E545K·H1047L·H1047Y·I800L·M1043I·Q546K) — 10키
+```
+
+즉 **D1이 실제로 쓸 세 타깃(JAK1·JAK2·JAK3)에 대해 Davis가 잰 것은 도메인 구성체다.**
+JAK1은 촉매·슈도키나아제 두 도메인, JAK2·JAK3는 촉매 도메인 하나씩이고, **셋 다 전장
+단백질은 아니다.** 이것은 차단 사유가 아니라 **D1이 물려받는 질문**이다 — 도메인 구성체에서
+잰 친화도를 전장 단백질 라벨과 같은 축에 둘 수 있는가. 불리언만 인용하면 이 질문이 사라진다.
+
+### 16f. 이 절이 말하지 않는 것
+
+- **ChEMBL 드리프트를 말하지 않는다.** 커밋된 쪽은 ChEMBL_37(2026-07-28) 고정이고 외부 쪽은
+  DeepDTA 저장소 고정이다. 두 시점 사이의 데이터 변화는 라이브 재인제스트가 필요하다(§15e).
+- **Davis·KIBA의 라벨 품질을 말하지 않는다.** 센 것은 **분자 동일성**뿐이다. assay 타입을
+  섞으면 분자가 분할선을 넘지 않아도 수치가 움직인다(gap Spearman 0.330 → 0.797, CLAUDE.md §5).
+- **중복이 작은 모집단이 안전하다고 말하지 않는다.** `eval_split_eval`의 2~3개는 작지만 0이
+  아니고, 사전등록한 조건은 "작으면"이 아니라 "0이 아니면"이었다.
+- **D2에 대해서는 아무 판정도 하지 않는다.** 잰 것은 중복이고, D2는 라벨 축이다.
+
+---
+
 ## 부록 — 재현
 
 ```bash
@@ -1104,6 +1234,12 @@ python -m src.data.db --restore
 python -c "
 from src.panels import PANELS, library_molecule_overlap
 for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
+
+# §16 — 외부 데이터셋 중복 (첫 실행만 네트워크, 이후 data/external/ 에서 오프라인)
+# 리포트가 이미 있으면 덮어쓰기를 거부하고, 워킹 트리가 더러우면 아예 쓰기를 거부한다
+# (code_version이 실행 시점 HEAD를 적기 때문). 커밋된 리포트를 읽는 것이 정상 경로다.
+python scripts/external_overlap_audit.py davis
+python scripts/external_overlap_audit.py kiba
 ```
 
 ### 재현 상태 표
@@ -1129,3 +1265,4 @@ for n, p in PANELS.items(): print(n, library_molecule_overlap(p))"
 | §9 | 타깃 7개 | ✅ parquet 직접 읽기 |
 | §14 | 측정 선택 편향 4.27× | ✅ `scripts/measurement_selection_audit.py` |
 | §15 | 2026-08 수치 재검증 (드리프트 0) | ✅ 위 9개 스크립트 재실행 · 2026-12-24 |
+| §16 | 외부 데이터셋 중복 (Davis·KIBA) | ✅ `scripts/external_overlap_audit.py` |
