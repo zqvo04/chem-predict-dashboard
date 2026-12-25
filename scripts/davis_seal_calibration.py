@@ -21,12 +21,14 @@ Design §6, carried over verbatim in substance:
     bounds agreeing**, and two agreeing upper bounds do not pin the value down. What
     these 40 cells say is "Davis did not overturn the seal", not "the seal is right".
 
-**How weak the 38 are, in counts.** 36 of the 40 cells are censored on the Davis side
-(`davis_censored`, `davis_pkd` exactly 5.0 — the no-binding floor), and 17 of the 40
-are the identical floor 5.0 on both sides. So 36 of the 38 "no contradiction" cells
-are two assays independently reporting nothing measurable at their own detection
-limits, and in 17 of them the agreement is definitional rather than evidential. The
-38 may not be quoted without these two counts.
+**How weak the 38 are, in counts.** 36 of the 38 "no contradiction" cells are censored
+on the Davis side (`davis_censored`, `davis_pkd` exactly 5.0 — the no-binding floor),
+so they are two assays independently reporting nothing measurable at their own
+detection limits, and 17 of the 38 are the identical floor 5.0 on both sides, where
+the agreement is definitional rather than evidential. The 38 may not be quoted without
+these two counts. Both counts are taken over the 38, not over the 40: today no
+exceeding cell is censored, so the totals coincide, but the paragraph below says
+exactly when they would not.
 
 **The verdict reads `davis_pkd` as a value, and for a censored cell it is a bound.**
 A censored Davis cell says the true pKd is <= 5.0, so it cannot contradict a sealed
@@ -62,8 +64,15 @@ SEALED_NEGATIVES = _ROOT / "assets" / "jak" / "sealed_negatives.parquet"
 ISOFORMS = ("JAK1", "JAK2", "JAK3")
 
 
-def calibration() -> pd.DataFrame:
-    """The 40 cells, one row per molecule-isoform pair the two seals share."""
+def calibration(key_chars: int | None = None) -> pd.DataFrame:
+    """The 40 cells, one row per molecule-isoform pair the two seals share.
+
+    `key_chars=14` joins on the InChIKey skeleton instead of the full key — the
+    granularity this repository subtracts on — and is how the 46 / 16 in the module
+    docstring is computed rather than asserted. The published comparison is the full
+    key; the skeleton run exists so a reader can see that the 40 is not invariant to
+    the identity key, which is the whole reason the key is named every time.
+    """
     seals = pd.concat(
         [pd.read_parquet(REPORT_DIR / f"{isoform}.parquet") for isoform in ISOFORMS],
         ignore_index=True,
@@ -71,9 +80,16 @@ def calibration() -> pd.DataFrame:
                       "is_censored": "davis_censored"})
     negatives = pd.read_parquet(SEALED_NEGATIVES)
 
-    cells = negatives.merge(
-        seals[["inchikey", "isoform", "davis_pkd", "davis_censored"]],
-        on=["inchikey", "isoform"], how="inner")
+    right = seals[["inchikey", "isoform", "davis_pkd", "davis_censored"]]
+    if key_chars is None:
+        cells = negatives.merge(right, on=["inchikey", "isoform"], how="inner")
+    else:
+        key = f"key{key_chars}"
+        cells = (negatives.assign(**{key: negatives.inchikey.str[:key_chars]})
+                 .merge(right.assign(**{key: right.inchikey.str[:key_chars]})
+                        .drop(columns="inchikey"),
+                        on=[key, "isoform"], how="inner")
+                 .drop(columns=key))
     cells["verdict"] = [
         "davis_exceeds_bound" if davis > bound else "no_contradiction"
         for davis, bound in zip(cells["davis_pkd"], cells["pchembl_upper"])
@@ -105,6 +121,10 @@ def main() -> None:
     ties = int(((settled.davis_pkd == 5.0) & (settled.pchembl_upper == 5.0)).sum())
     print(f"  of those, censored on the Davis side: {censored}/{len(settled)}; "
           f"both sides at the floor 5.0: {ties}/{len(settled)}")
+    skeleton = calibration(14)
+    print(f"  on the 14-character skeleton instead: {len(skeleton)} cells / "
+          f"{skeleton.inchikey.nunique()} molecules — the published comparison is the "
+          "full key, and this line is why the key has to be named with the count")
     print("Exploratory, not a gate (design §6): the comparison was run before its "
           "criterion was written, and agreeing upper bounds do not pin the value. "
           f"{censored} of the non-contradicting cells are a Davis censoring floor "

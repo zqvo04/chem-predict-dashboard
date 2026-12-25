@@ -50,3 +50,19 @@ def test_the_two_exceedances_are_one_molecule_at_jak2_and_jak3():
     assert bad.inchikey.nunique() == 1
     assert set(bad.isoform) == {"JAK2", "JAK3"}
     assert bad[bad.isoform == "JAK2"].davis_pkd.iloc[0] == pytest.approx(6.387, abs=1e-3)
+
+
+def test_the_skeleton_join_admits_six_more_cells_and_two_more_molecules():
+    """The granularity figure STATE §17e publishes, computed rather than asserted.
+
+    The published comparison joins on the full InChIKey, because a sealed bound was
+    measured on the exact stereoisomer. Joining on the 14-character skeleton — the
+    granularity this repository subtracts on, since the deployed fingerprint is
+    stereo-blind — is a different population, and the point of the number is that it
+    is a different one: 46 / 16 against 40 / 14.
+    """
+    full = cal.calibration()
+    skeleton = cal.calibration(14)
+    assert len(skeleton) == 46 and skeleton.inchikey.nunique() == 16
+    assert len(skeleton) - len(full) == 6
+    assert skeleton.inchikey.nunique() - full.inchikey.nunique() == 2

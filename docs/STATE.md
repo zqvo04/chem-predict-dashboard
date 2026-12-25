@@ -1352,9 +1352,11 @@ Davis의 무결합 바닥값이 **같은 분자-아이소폼 쌍에 둘 다 판�
 | 38 중 Davis 쪽이 검열인 칸 | **36 / 38** |
 | 38 중 양쪽 모두 바닥값 5.0인 칸 | **17 / 38** |
 
-조인은 **전체 InChIKey**다. 골격으로 조인하면 6칸·2분자가 더 붙어 46 / 16이 된다 — 봉인 상한은
-정확한 입체이성질체에서 잰 값이므로 전체 키가 맞다. **입도가 수치를 바꾼다는 것 자체를
-적어 둔다.**
+조인은 **전체 InChIKey**다. 골격(14자)으로 조인하면 6칸·2분자가 더 붙어 **46 / 16**이 된다 —
+봉인 상한은 정확한 입체이성질체에서 잰 값이므로 전체 키가 맞다. **입도가 수치를 바꾼다는 것
+자체를 적어 둔다.** 이 46 / 16도 같은 스크립트가 계산한다(`calibration(14)`), 문장으로 적어 둔
+것이 아니다 — `python scripts/davis_seal_calibration.py`가 마지막 줄에 찍고
+`tests/test_davis_seal_calibration.py`가 40 / 14와의 차이로 고정한다.
 
 **한계 둘, 설계 §6에서 그대로 가져온다.**
 
@@ -1435,8 +1437,11 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q                                    # 268 passed, 1 failed, 3 skipped (2026-12-24)
 # 이전 판 "181 passed (2026-08-08)"을 대체한다 — 수집 272건으로 늘었고, 실패 1건은
 # tests/test_app_smoke.py의 상태 의존 단언이다(§15f). 측정 수치와는 무관하다.
-# 위 268/272는 §15 측정 시점의 기록이다 — 이 브랜치가 테스트를 더했으므로 지금 돌리면
-# 301 passed, 1 failed, 1 skipped (수집 303)이 나온다(§16).
+# 위 268/272는 §15 측정 시점의 기록이고, "301 passed · 수집 303"은 §16 측정 시점(2026-12-24)의
+# 기록이다. 이 브랜치가 A-seal 테스트를 더했다 — 2026-12-25의 전체 실행은
+# 374 passed, 1 failed, 1 skipped (수집 376)이었고(§17), 그 뒤 §17e의 골격 조인 테스트
+# 하나가 더해져 지금 수집은 377이다. 실패 1건은 §15f와 같은
+# tests/test_app_smoke.py의 상태 의존 단언이고 측정 수치와 무관하다.
 # requirements-dev.txt 없이 돌리면 tests/test_db.py가 모듈 단위로 건너뛰어진다
 # (duckdb는 dev 전용). 2026-08-08의 "160 passed + 1 skipped"는 2026-12-24에 다시
 # 재지 않았다 — dev 의존성을 깔고 쟀기 때문이다(§15f).
@@ -1524,6 +1529,6 @@ python -m pytest tests/test_kinase_audit_seal.py -q
 | §15 | 2026-08 수치 재검증 (드리프트 0) | ✅ 위 §15a 표 11행(명령 10종) 재실행 · 2026-12-24 |
 | §16 | 외부 데이터셋 중복 (Davis·KIBA) | ✅ `scripts/external_overlap_audit.py` |
 | §17 | Davis 키나아제 감사셋 봉인 (13 × 68행, 공급량 표, 433, 겹침 12/14/22) | ✅ `tests/test_kinase_audit_seal.py` — 커밋된 파케이에서 오프라인 |
-| §17e | 교정 비교 40 / 14 / 38 / 2 (검열 36, 바닥값 일치 17) | ✅ `scripts/davis_seal_calibration.py` — 커밋된 자산만 |
+| §17e | 교정 비교 40 / 14 / 38 / 2 (검열 36, 바닥값 일치 17) · 골격 조인 46 / 16 | ✅ `scripts/davis_seal_calibration.py` + `tests/test_davis_seal_calibration.py` — 커밋된 자산만 |
 | §17 | 채점 (설계 §5d) | ⛔ **하지 않았다** — A-seal 범위. 규칙은 설계 문서에 사전등록된 채 남아 있다 |
 | §17g | KIBA 동일값 칸 수 · §5c 차감 후 JAK 수 · Davis 전체 행렬 | ❌ **재현 스크립트 없음** — 그래서 §17에 쓰지 않았다 |
