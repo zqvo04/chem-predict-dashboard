@@ -66,3 +66,20 @@ def test_the_skeleton_join_admits_six_more_cells_and_two_more_molecules():
     assert len(skeleton) == 46 and skeleton.inchikey.nunique() == 16
     assert len(skeleton) - len(full) == 6
     assert skeleton.inchikey.nunique() - full.inchikey.nunique() == 2
+    # The 16 is distinct *skeletons*: on this branch the joined identity is the
+    # 14-character key, so that is what the column carries.
+    assert skeleton.inchikey.str.len().unique().tolist() == [14]
+
+
+def test_the_exceeding_molecule_is_one_structure_not_a_shared_key():
+    """§17e's "not a join artifact": one fragment, no stereocentre, same canonical.
+
+    The full-InChIKey match is what the join already guarantees; these three are the
+    rest of the claim, and they are computed off the two committed `smi` columns
+    rather than read off an ad-hoc check.
+    """
+    idents = cal.exceedance_identity()
+    assert [i["inchikey"] for i in idents] == ["WINHZLLDWRZWRT-UHFFFAOYSA-N"]
+    assert idents[0]["n_fragments"] == 1
+    assert idents[0]["n_stereocentres"] == 0
+    assert idents[0]["canonical_match"] is True

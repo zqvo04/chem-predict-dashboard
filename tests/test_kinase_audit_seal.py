@@ -17,9 +17,12 @@ standing in for them:
   `external._download` with a mapping that carries the decoys the real one does
   (mutants, phospho forms, the JH2 pseudokinase, `FLT1`), because key uniqueness is
   the one check standing between this seal and a different protein, so it is the last
-  thing that may be skippable. `data/external/` is gitignored (`.gitignore:17`), so a
-  test that reads the fetcher's cache without stubbing fails rather than skips on a
-  fresh clone.
+  thing that may be skippable.
+
+Every test here that touches the fetchers passes `root=tmp_path`. `data/external/` is
+gitignored (`.gitignore:17`), and a test that let a fetch use the default root would
+*plant* that cache on its first run — after which it reads a file nothing pins, on a
+tree that no longer looks like a fresh clone.
 """
 from __future__ import annotations
 
@@ -46,10 +49,22 @@ COLUMNS_EXPECTED = {
     "JAK3": "JAK3(JH1domain-catalytic)"}
 
 
-def _src_seal():
-    """`build_seal` over the pinned payload, or a skip if the host is unreachable."""
+def _src_seal(root):
+    """`build_seal` over the pinned payload, or a skip if the host is unreachable.
+
+    `root` is a tmp_path: with the default root these tests write the repository's
+    gitignored fetcher cache under `data/external/davis/`, which both plants an
+    unpinned file and makes the module docstring's claim about a fresh clone false
+    after the first run.
+
+    An `HTTPError` is **not** caught. A 404 at a pinned-commit URL means the payload
+    moved, which is a finding about this seal's provenance; reporting it as
+    "unreachable, skipped" would file the finding under the one outcome nobody reads.
+    """
     try:
-        frame = davis_matrix.matrix_frame()
+        frame = davis_matrix.matrix_frame(root=root)
+    except requests.HTTPError:                           # pragma: no cover - network
+        raise
     except (requests.RequestException, OSError) as err:  # pragma: no cover - network
         pytest.skip(f"the pinned DeepDTA payload is unreachable: {err}")
     return seal.build_seal(frame, "SRC")
@@ -92,8 +107,17 @@ def _stub_proteins(monkeypatch) -> None:
 
 
 def test_each_column_exists_exactly_once_in_the_protein_keys(monkeypatch, tmp_path):
-    """Offline, and `root=tmp_path` so no run of this test reads or writes the
-    repository's gitignored fetcher cache."""
+    """The column table against a Davis-shaped mapping, offline, `root=tmp_path` so no
+    run of this test reads or writes the repository's gitignored fetcher cache.
+
+    What this half can prove is narrower than its name suggests: `_stub_proteins`
+    builds its payload as a dict comprehension, so `keys.count(col) == 1` holds by
+    dict semantics whatever the stub lists, and the decoys are inert here. Offline this
+    fails only if two copies of the column table disagree — that `seal.COLUMNS` and
+    `COLUMNS_EXPECTED` agree is `test_the_column_table_is_the_authority_not_a_derivation`
+    already — and if a column were missing from the stub's own list. **The real guard
+    on key uniqueness is the `live_network` twin below**, which asks the pinned bytes.
+    """
     _stub_proteins(monkeypatch)
     keys = list(external.fetch_proteins("davis", root=tmp_path)[0])
     for col in seal.COLUMNS.values():
@@ -119,22 +143,25 @@ def test_each_column_exists_exactly_once_in_the_real_protein_keys(tmp_path):
 
 
 @pytest.mark.live_network
-def test_the_seal_is_all_68_rows_undeducted():
-    frame = _src_seal()
+def test_the_seal_is_all_68_rows_undeducted(tmp_path):
+    frame = _src_seal(tmp_path)
     assert len(frame) == 68
     assert frame.assay.unique().tolist() == ["Kd"]
 
 
 @pytest.mark.live_network
-def test_censored_rows_are_the_floor_and_carry_pkd_five():
-    frame = _src_seal()
+def test_censored_rows_are_the_floor_and_carry_pkd_five(tmp_path):
+    frame = _src_seal(tmp_path)
     cens = frame[frame.is_censored]
     assert len(cens) == 31
     assert (cens.kd_nm == 10000.0).all() and (cens.pkd == 5.0).all()
 
 
-# Design §7's supply table, which is what the seal is checked against. Censored means
-# the 10,000 nM no-binding floor; the measured count is 68 minus it.
+# The supply table the seal is checked against. Censored means the 10,000 nM no-binding
+# floor; the measured count is 68 minus it. Since commit 80a30ef design §7 tables all
+# thirteen, but the two halves do not have the same provenance: the ten kinases come
+# from the design-time feasibility check, and the three JAK rows from a pre-flight
+# measurement of the pinned payload (§17g's last row says so).
 CENSORED_EXPECTED = {
     "SRC": 31, "p38a": 58, "ABL1": 27, "VEGFR2": 35, "BTK": 45, "AURKA": 49,
     "MET": 38, "ALK": 40, "PIM1": 57, "GSK3B": 53,
@@ -265,8 +292,10 @@ def test_refuses_a_seal_short_of_the_68_ligands(monkeypatch, tmp_path):
     monkeypatch.setattr(seal, "REPORT_DIR", tmp_path / "kinase_audit")
     monkeypatch.setattr(seal, "_dirty_paths", list)
     monkeypatch.setattr(seal.davis_matrix, "matrix_frame", lambda: frame)
-    monkeypatch.setattr(seal.external, "fetch_ligands", lambda name: ({}, "lig"))
-    monkeypatch.setattr(seal.external, "fetch_proteins", lambda name: ({}, "pro"))
+    monkeypatch.setattr(seal.external, "fetch_ligands",
+                        lambda name: ({}, seal.EXPECTED_SHA256["ligands"]))
+    monkeypatch.setattr(seal.external, "fetch_proteins",
+                        lambda name: ({}, seal.EXPECTED_SHA256["proteins"]))
 
     with pytest.raises(SystemExit, match="68"):
         seal.main()
@@ -280,3 +309,29 @@ def test_manifest_records_the_rule_not_the_deducted_counts():
     assert m["columns"] == COLUMNS_EXPECTED
     assert "skeleton" in m["subtraction_rule"]
     assert "n_after_subtraction" not in m
+
+
+def test_the_pinned_digests_are_the_ones_the_committed_manifest_stamps():
+    """`EXPECTED_SHA256` is only a guard if it is the committed seal's own digests."""
+    m = json.loads((seal.REPORT_DIR / "manifest.json").read_text())
+    assert {k: m["sha256"][k] for k in seal.EXPECTED_SHA256} == seal.EXPECTED_SHA256
+
+
+def test_refuses_a_payload_whose_digest_is_not_the_pinned_one(monkeypatch, tmp_path):
+    """A later seal must not stamp a digest a gitignored cache asserts about itself.
+
+    `fetch_ligands`/`fetch_proteins` read `data/external/davis/*.json` once it exists,
+    and `external._cached_payload` returns the digest stored in that envelope rather
+    than recomputing it, so without this refusal the manifest's provenance stamp could
+    come from the cache it is supposed to vouch for.
+    """
+    monkeypatch.setattr(seal, "REPORT_DIR", tmp_path / "kinase_audit")
+    monkeypatch.setattr(seal, "_dirty_paths", list)
+    monkeypatch.setattr(seal.davis_matrix, "matrix_frame", lambda: pd.DataFrame())
+    monkeypatch.setattr(seal.external, "fetch_ligands",
+                        lambda name: ({}, seal.EXPECTED_SHA256["ligands"]))
+    monkeypatch.setattr(seal.external, "fetch_proteins", lambda name: ({}, "0" * 64))
+
+    with pytest.raises(SystemExit, match="sha256"):
+        seal.main()
+    assert not (tmp_path / "kinase_audit").exists()

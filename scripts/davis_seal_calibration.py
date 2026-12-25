@@ -54,6 +54,7 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+from rdkit import Chem
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -85,11 +86,18 @@ def calibration(key_chars: int | None = None) -> pd.DataFrame:
         cells = negatives.merge(right, on=["inchikey", "isoform"], how="inner")
     else:
         key = f"key{key_chars}"
+        # The joined identity *is* the skeleton on this branch, so it is what the
+        # returned `inchikey` column carries. Keeping the negatives side's full key
+        # instead would count molecules at the granularity this branch exists to vary
+        # — one reading is distinct skeletons, the other distinct full keys of one
+        # frame. Both are 16 today, which is why the published figure is unambiguous
+        # and why the column still has to be the key that was joined on.
         cells = (negatives.assign(**{key: negatives.inchikey.str[:key_chars]})
+                 .drop(columns="inchikey")
                  .merge(right.assign(**{key: right.inchikey.str[:key_chars]})
                         .drop(columns="inchikey"),
                         on=[key, "isoform"], how="inner")
-                 .drop(columns=key))
+                 .rename(columns={key: "inchikey"}))
     cells["verdict"] = [
         "davis_exceeds_bound" if davis > bound else "no_contradiction"
         for davis, bound in zip(cells["davis_pkd"], cells["pchembl_upper"])
@@ -98,6 +106,40 @@ def calibration(key_chars: int | None = None) -> pd.DataFrame:
         "inchikey", "isoform", "pchembl_upper", "davis_pkd", "davis_censored",
         "verdict",
     ]]
+
+
+def exceedance_identity(cells: pd.DataFrame | None = None) -> list[dict]:
+    """Structural identity of each exceeding molecule, from the two committed SMILES.
+
+    §17e's claim that an exceedance is not a join artifact rests on more than the
+    InChIKey match: the seal and the sealed negative have to be the same *structure*,
+    not two things that happen to share a key — one fragment (a free base, not a salt
+    whose parent was keyed), no stereocentre the key could have flattened, and the
+    same canonical SMILES once each is read by RDKit. §17 promises every figure in it
+    reproduces from committed code, so the three are computed here rather than quoted
+    from the ad-hoc check that first produced them (CLAUDE.md §5).
+    """
+    cells = calibration() if cells is None else cells
+    seal_smiles = {}
+    for isoform in ISOFORMS:
+        rows = pd.read_parquet(REPORT_DIR / f"{isoform}.parquet")
+        seal_smiles.update(zip(rows["inchikey"], rows["smi"]))
+    negatives = pd.read_parquet(SEALED_NEGATIVES)
+    bound_smiles = dict(zip(negatives["inchikey"], negatives["smi"]))
+
+    out = []
+    for key in sorted(set(cells.loc[cells.verdict == "davis_exceeds_bound", "inchikey"])):
+        davis, bound = Chem.MolFromSmiles(seal_smiles[key]), Chem.MolFromSmiles(bound_smiles[key])
+        canonical = Chem.MolToSmiles(davis)
+        out.append({
+            "inchikey": key,
+            "n_fragments": len(Chem.GetMolFrags(davis)),
+            "n_stereocentres": len(Chem.FindMolChiralCenters(
+                davis, includeUnassigned=True, useLegacyImplementation=False)),
+            "canonical_match": canonical == Chem.MolToSmiles(bound),
+            "canonical_smiles": canonical,
+        })
+    return out
 
 
 def main() -> None:
@@ -111,6 +153,12 @@ def main() -> None:
     for row in exceeding.itertuples():
         print(f"    {row.inchikey}  {row.isoform}  "
               f"davis pKd {row.davis_pkd:.3f} vs bound {row.pchembl_upper:.3f}")
+    for ident in exceedance_identity(cells):
+        print(f"    {ident['inchikey']}  not a join artifact: "
+              f"{ident['n_fragments']} fragment(s) · "
+              f"{ident['n_stereocentres']} stereocentre(s) · canonical SMILES "
+              f"{'identical' if ident['canonical_match'] else 'DIFFERENT'} "
+              f"({ident['canonical_smiles']})")
     # Scoped to the non-contradicting cells, because that is what the closing line
     # calls them. The two quantities coincide on today's 40 — no exceeding cell is
     # censored — but on a sealed bound below 5.0 (the undefined case this module's

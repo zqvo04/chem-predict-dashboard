@@ -155,20 +155,6 @@ def test_the_audits_own_write_path_is_not_refused():
 SEAL = "assets/kinase_audit/SRC.parquet"
 
 
-def test_kinase_audit_is_frozen_as_a_sealed_population_not_a_deployed_asset():
-    """The seal is scoring-only (G6), and the refusal has to say so.
-
-    `assets/models/` and `assets/library/` are frozen because rewiring a deployed
-    asset invalidates the funnel's numbers; this directory is frozen because it is the
-    population nine not-yet-existing models will be scored against. A reader who is
-    told "frozen deployed asset" about a seal learns the wrong reason and, worse, will
-    look for the deployment it is not part of.
-    """
-    reason = hook.frozen_reason(SEAL)
-    assert reason and "sealed" in reason and "G6" in reason
-    assert "G0" not in reason
-
-
 def test_the_seal_scripts_own_write_path_is_not_blocked():
     """The script writes the parquets from inside Python, which this hook cannot see
     and does not try to; what it shuts is the editor and the shell."""
@@ -177,7 +163,40 @@ def test_the_seal_scripts_own_write_path_is_not_blocked():
     assert hook.shell_reason(f"python -c \"import pandas; pandas.read_parquet('{SEAL}')\"") is None
 
 
-def test_every_committed_seal_and_its_manifest_is_frozen():
+def test_every_committed_seal_and_its_manifest_is_frozen_as_a_sealed_population():
+    """Frozen, and frozen *as a seal* — the two halves of the name, on every file.
+
+    `assets/models/` and `assets/library/` are frozen because rewiring a deployed
+    asset invalidates the funnel's numbers; this directory is frozen because it is the
+    population nine not-yet-existing models will be scored against. A reader who is
+    told "frozen deployed asset" about a seal learns the wrong reason and, worse, will
+    look for the deployment it is not part of. Checking the wording on `SRC.parquet`
+    alone left the manifest and the other twelve asserted only to be frozen somehow,
+    which is how a sealed directory listed under `DEPLOYED_DIRS` would pass.
+    """
     for path in sorted(p.relative_to(ROOT).as_posix()
                        for p in (ROOT / "assets" / "kinase_audit").iterdir()):
-        assert hook.frozen_reason(path), path
+        reason = hook.frozen_reason(path)
+        assert reason and "sealed" in reason and "G6" in reason, path
+        assert "G0" not in reason, path
+
+
+def test_the_denial_a_sealed_path_gets_does_not_tell_the_reader_to_regenerate_it():
+    """The message tail branches with the head, because the advice is not the same.
+
+    This text is the one thing an agent reads at the moment it is blocked from a seal.
+    `scripts/reproduce.sh` regenerates nothing under `assets/kinase_audit/`, and
+    regenerating a seal is the act the directory exists to forbid — so the sealed
+    branch has to carry the delete-deliberately route the STATE appendix documents,
+    and the deployed branch has to keep the regenerate route. Nothing asserted the
+    end-to-end message before, which is why the contradiction sat in it unseen.
+    """
+    sealed = json.loads(run_hook(write(SEAL)))["hookSpecificOutput"]
+    sealed_reason = sealed["permissionDecisionReason"]
+    assert "sealed evaluation population (G6)" in sealed_reason
+    assert "reproduce.sh" not in sealed_reason
+    assert "CHEM_ALLOW_ASSET_WRITE=1" in sealed_reason
+    assert "refuses to overwrite an existing seal" in sealed_reason
+
+    deployed = json.loads(run_hook(write(MODEL)))["hookSpecificOutput"]
+    assert "reproduce.sh" in deployed["permissionDecisionReason"]

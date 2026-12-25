@@ -70,6 +70,18 @@ SUBTRACTION_RULE = (
 
 ASSAY = "Kd"
 
+# The digests the committed manifest stamps for the two payloads fetched here, pinned
+# so a later seal cannot stamp a digest the cache asserts about itself. `fetch_ligands`
+# and `fetch_proteins` read `data/external/davis/*.json` once it exists (gitignored, so
+# nothing pins it), and `external._cached_payload` returns the digest stored in that
+# envelope rather than recomputing it from the bytes. The ligand digest happens to be
+# corroborated by `assets/overlap/davis.json`; the protein digest has no such check,
+# which is why both are asserted against these constants before a manifest is written.
+EXPECTED_SHA256 = {
+    "ligands": "141094d99510a52091d2ea1b05be7c1f66b2c5fcaeeeb261eaf4cbf2128bde6d",
+    "proteins": "187cedeee10cd3b58af915a2861a5ed0c4ff42a2d728f4dea5e0b47e3d75b291",
+}
+
 # Davis 2011 at the pinned commit is 68 ligands × 442 proteins, and the seal is one row
 # per ligand. A seal shorter than this means a ligand was dropped — an unparseable
 # SMILES is the live path (`matrix_frame` counts those into `n_unparsed`) — which makes
@@ -173,6 +185,17 @@ def main() -> None:
     frame = davis_matrix.matrix_frame()
     _, ligand_digest = external.fetch_ligands("davis")
     _, protein_digest = external.fetch_proteins("davis")
+
+    drifted = {name: got for name, got in (("ligands", ligand_digest),
+                                           ("proteins", protein_digest))
+               if got != EXPECTED_SHA256[name]}
+    if drifted:
+        raise SystemExit(
+            f"the pinned payload's sha256 is not what this seal expects: {drifted} "
+            f"(expected {EXPECTED_SHA256}). Either the upstream bytes at the pinned "
+            "commit moved — a finding about the seal's provenance, not a reason to "
+            "stamp the new digest — or a gitignored cache under data/external/ is "
+            "serving a payload nobody pinned. Investigate before re-sealing.")
 
     missing = [c for c in COLUMNS.values() if (frame["protein_key"] == c).sum() == 0]
     if missing:

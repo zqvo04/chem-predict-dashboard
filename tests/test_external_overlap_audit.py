@@ -117,20 +117,52 @@ def test_an_unrunnable_id_join_is_none_rather_than_zero(monkeypatch):
     assert "store absent" in report["id_join_note"]
 
 
+def _stub_session(n_ids: int):
+    """Stand-in for `db.session`: the three reads `_id_join` makes, nothing else.
+
+    `data/chem.duckdb` is gitignored (it rebuilds from the committed evidence export),
+    so a test that lets the store-present branch open it for real passes only where an
+    earlier run happened to leave one behind, and fails on a fresh clone. The store is
+    a seam like the two fetches above, and it is stubbed like them.
+    """
+    class _Con:
+        def execute(self, sql: str):
+            if "count(mol_chembl_id)" in sql:
+                return SimpleNamespace(fetchone=lambda: (n_ids,))
+            return SimpleNamespace(fetchall=list)
+
+    class _Session:
+        def __enter__(self):
+            return _Con()
+
+        def __exit__(self, *exc):
+            return False
+
+    return lambda *a, **k: _Session()
+
+
 def test_davis_states_its_id_kind_whatever_the_store_holds(monkeypatch):
     """Davis's ids are PubChem CIDs, so its id-level match is 0 by construction.
 
     The plan requires the script to *state* that rather than omit the row, and the
     statement has to survive every branch of the store check — it was at one point
     emitted only on the branch where the store carries non-null ChEMBL ids, which is
-    a branch this repo's store has never had.
+    a branch this repo's store has never had. All three are walked through `_id_join`
+    itself, which is where the branching lives: store absent, store present with an
+    all-NULL `mol_chembl_id` column (what this repo's own export holds), and store
+    present with ids in it. The report is then built once, because the statement has
+    to reach the artifact and not only the helper.
     """
     monkeypatch.setattr(audit.external, "ligand_frame", _stub_frame)
     monkeypatch.setattr(audit.external, "target_matches", _stub_matches)
-    for store_present in (True, False):
+    for store_present, n_ids in ((False, 0), (True, 0), (True, 2)):
         monkeypatch.setattr(audit.db, "exists", lambda path=None, p=store_present: p)
-        note = audit.build_report("davis", get_panel("jak"))["id_join_note"]
+        monkeypatch.setattr(audit.db, "session", _stub_session(n_ids))
+        _, note = audit._id_join("davis", _stub_frame("davis"))
         assert note.startswith("davis ids are pubchem_cid, not ChEMBL ids")
+
+    note = audit.build_report("davis", get_panel("jak"))["id_join_note"]
+    assert note.startswith("davis ids are pubchem_cid, not ChEMBL ids")
 
 
 def test_targets_block_covers_every_modelled_protein_and_names_the_matching_limit(
