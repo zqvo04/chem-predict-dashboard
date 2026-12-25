@@ -27,11 +27,6 @@ import streamlit as st
 from rdkit import Chem
 from rdkit.Chem import Draw, rdMolDescriptors
 
-# `src.pipeline` and the property-model bundle are imported lazily, inside the two
-# Target-screen functions that use them: importing pipeline at module scope loaded
-# the ~2.9 MB ESOL/Tox21 pickle on every app start, including the funnel and
-# single-molecule modes that never touch it.
-
 _ASSETS = Path(__file__).parent / "assets"
 
 # Cell tints for the shortlist grid. Streamlit's dataframe parses these colour
@@ -901,9 +896,6 @@ def render_campaign(panel_name: str) -> None:
     conformal intervals). Re-framing it as "start a campaign on a panel" keeps the
     thing it was actually for — pointing the tool at chemistry other than JAK — while
     routing it through the validated cascade instead of around it.
-
-    The v1 pipeline itself (`src/pipeline.py`) is untouched and still runs from its
-    CLI; it is no longer wired into the dashboard.
     """
     from src import registry
 

@@ -1,10 +1,8 @@
-"""Phase 3 tests: featurization, scaffold split, and target model training."""
+"""Phase 3 tests: featurization and scaffold split."""
 import numpy as np
-import pytest
 
 from src.models.features import FP_DTYPE, FP_SIZE, iter_morgan_batches, morgan_matrix
 from src.models.scaffold_split import scaffold_split, _scaffold
-from src.models import target_model as tm
 
 
 def test_morgan_matrix_shape_and_mask():
@@ -57,34 +55,3 @@ def test_scaffold_split_no_scaffold_crosses():
     train_scaffolds = {_scaffold(smiles[i]) for i in train_idx}
     test_scaffolds = {_scaffold(smiles[i]) for i in test_idx}
     assert train_scaffolds.isdisjoint(test_scaffolds)
-
-
-def test_training_gate_rejects_tiny_targets(monkeypatch):
-    monkeypatch.setattr(tm.cc, "resolve_target",
-                        lambda q, organism=None: tm.cc.Target("CHEMBLX", "x", "", "SINGLE PROTEIN", 0.0))
-    monkeypatch.setattr(tm, "build_training_set",
-                        lambda tid, max_records=4000: __import__("pandas").DataFrame(
-                            {"molecule_chembl_id": ["a"], "canonical_smiles": ["CCO"],
-                             "pchembl_value": [7.0]}))
-    with pytest.raises(ValueError, match="not enough"):
-        tm.train_target_model("whatever", use_cache=False)
-
-
-# Deliberately live, like test_pubchem_name.test_live_name_lookup: it asserts what a
-# real service returns, so stubbing its seam would delete the test rather than fix it.
-# tests/conftest.py fails every unmarked test that reaches requests.get.
-@pytest.mark.live_network
-def test_live_train_egfr():
-    try:
-        model = tm.train_target_model("EGFR", max_records=800, use_cache=False)
-    except RuntimeError as err:
-        pytest.skip(f"ChEMBL unreachable: {err}")
-
-    assert model.target.chembl_id == "CHEMBL203"
-    assert model.metrics.n_molecules >= tm.MIN_TRAIN_MOLECULES
-    assert np.isfinite(model.metrics.r2) and np.isfinite(model.metrics.rmse)
-    # a per-target Morgan-RF regressor should carry real signal on EGFR
-    assert model.metrics.r2 > 0.2
-
-    preds = model.predict(["COc1cc2ncnc(Nc3cccc(Br)c3)c2cc1OC", "bad_smiles"])
-    assert np.isfinite(preds[0]) and np.isnan(preds[1])

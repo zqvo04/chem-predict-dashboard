@@ -426,7 +426,7 @@ reads as a finding and is not one.
   and that is a hand-maintained list for exactly that reason.
 - *Keep Mode 1 as the v1 composite-score screen.* It was the only entry point for
   non-JAK chemistry, which is worth keeping — but through the validated cascade,
-  not around it. The v1 pipeline itself is left intact behind its CLI.
+  not around it. (The v1 pipeline was later removed; git history keeps it.)
 
 ---
 

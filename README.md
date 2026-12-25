@@ -90,8 +90,7 @@ the campaign card is honest offline, but trains its models on first run.
 > domain — the four gaps [DESIGN_DECISIONS §0](docs/DESIGN_DECISIONS.md) says the funnel
 > exists to close. It kept one thing worth keeping: it was the only way to point the
 > tool at other chemistry. Campaigns keep that and route it through the validated
-> cascade. The v1 pipeline itself is unchanged and still runs from its CLI
-> (`python -m src.pipeline EGFR --top 15`, [v1](#v1--the-single-target-screen-still-runs)).
+> cascade. The v1 pipeline has since been removed; it remains in git history.
 
 ---
 
@@ -589,7 +588,7 @@ about the same molecule and the domain check silently returns the wrong answer.
 
 | Doc | What it covers |
 |-----|----------------|
-| **README** (this file) | overview, the two modes, headline results, v1 usage |
+| **README** (this file) | overview, the two modes, headline results |
 | [CASES.md](docs/CASES.md) | generated index of committed campaign cases |
 | [WORKFLOW.md](docs/WORKFLOW.md) | the full funnel pipeline, stage by stage — data flow, schemas, module map |
 | [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | why each choice (regression + gap, conformal, AD, gates) + rejected alternatives |
@@ -703,37 +702,10 @@ Limits on what was built are worth stating plainly:
 
 ---
 
-# v1 — the single-target screen (still runs)
-
-The funnel was built on a shipped v1: a CPU-only retrieval screen
-(`target protein -> candidates -> drug-likeness -> per-target QSAR -> ranked dashboard`).
-Its CLI still works and its models are still committed, so it is documented here as a
-foundation, not as a recommended path.
-
-```bash
-python -m src.pipeline EGFR --top 15      # full v1 screen for any ChEMBL target
-python -m src.data.chembl_client EGFR --top 10   # just the target -> actives step
-```
-
-What it does: resolves a target name to a ChEMBL id (preferring the SINGLE PROTEIN
-entry, since ChEMBL's relevance score ranks complexes first), pulls `pchembl_value >= 6`
-activities for IC50/Ki/Kd/EC50, filters on Ro5 + PAINS, predicts potency with a
-per-target HistGradientBoosting regressor, and expands the set with PubChem 2D
-similarity so the model scores molecules it has not seen. Known actives are scored on
-their **measured** potency as a positive control; PubChem analogues are the actual
-output, scored on prediction.
+# Property models
 
 Two target-independent property models ship in `assets/models/property_models.pkl`
 (~3 MB) and are still used by the funnel's MPO axes: **solubility** (ESOL, scaffold-split
 R² 0.86 with RDKit descriptors added to the fingerprint) and **toxicity** (Tox21, any of
 12 assays, scaffold-split ROC-AUC ≈ 0.75). The Tox21 aggregate is a screening alert, not
 a safety verdict, and ESOL is ~1,100 molecules.
-
-> **Why v1 was superseded.** Its ranking was a composite score
-> (`0.5·activity + 0.2·QED + 0.15·solubility + 0.15·(1 − tox)`) whose weights were
-> validated against no endpoint, and its regressor trained only on quantified pchembl,
-> so it never saw a non-binder. The funnel replaced the unvalidated composite with a
-> selectivity gap checked against measured gaps, and added the trust layer (binder gate,
-> applicability domain, conformal intervals) v1 had no way to provide. The potency axis
-> that v1 scored on is the one measured 93.0 % falsified against real non-binders
-> ([STATE.md](docs/STATE.md) §2).

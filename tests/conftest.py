@@ -15,7 +15,7 @@ So `requests.get` is replaced for every test with a function that fails the test
 naming the URL it was called with. A test that means to reach a real service says so
 with `@pytest.mark.live_network` — grep that marker for the current list rather than
 trusting a count written here; today it is the deliberate live integration tests of the
-ChEMBL client, the model trainer, the screening pipeline and the PubChem name lookup,
+ChEMBL client and the PubChem name lookup,
 each of which skips itself when its own service is unreachable.
 
 A test that needs a *fake* response still monkeypatches its own seam as before — its

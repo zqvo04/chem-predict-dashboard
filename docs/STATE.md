@@ -1031,7 +1031,7 @@ assets/evidence/manifest.json  exported_utc 2026-07-29, sources ["chembl_37"]
 |---|---|
 | `data/models/jak/` (모델 캐시) | **없음** — 배포 모델(`assets/models/jak/`)이 쓰였다 |
 | `data/jak/gap_distribution.npz` | 테스트가 생성. **측정 전 제거** |
-| `data/cache/` | `activities_4981de644e45.parquet`(EGFR 4,000행). `tests/test_pipeline.py::test_live_screen_egfr`가 라이브로 받은 것 — 감사 어느 것도 읽지 않는다 |
+| `data/cache/` | `activities_4981de644e45.parquet`(EGFR 4,000행). 삭제된 v1 라이브 테스트가 받은 것 — 감사 어느 것도 읽지 않는다 |
 | 자산 재생성 | **없음.** 전 측정 후 `git status` 공백 |
 
 ### 15e. 돌리지 못한 행
