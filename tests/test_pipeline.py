@@ -15,6 +15,10 @@ def test_canonical_and_qed():
     assert 0.0 <= pipeline._qed("CCO") <= 1.0
 
 
+# Deliberately live, like test_pubchem_name.test_live_name_lookup: it asserts what a
+# real service returns, so stubbing its seam would delete the test rather than fix it.
+# tests/conftest.py fails every unmarked test that reaches requests.get.
+@pytest.mark.live_network
 def test_live_screen_egfr():
     try:
         target, model, scored = pipeline.screen("EGFR", max_records=4000, use_cache=True)

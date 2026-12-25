@@ -646,7 +646,7 @@ JAK은 `validated`인데도 scaffold 분할에서 1-NN을 못 이기고(0.779 vs
            다시 재지 않았다. 릴리스 번호는 어느 절에도 없다 (campaign.py UNRECORDED)
 
 ─── 1단계: 데이터 (모델 결정의 선행) ──────────────────────────────
- [ ] D0  InChIKey 중복 제거 리포트                 ← D1·D2의 전제
+ [x] D0  InChIKey 중복 제거 리포트  → STATE §16        ← D1·D2의 전제
  [ ] D1  완전 행렬을 측정 음성으로 투입 → 게이트 A/B 재실행
  [ ] D2  Ki/Kd assay-matched 재학습 (P4.1)
 

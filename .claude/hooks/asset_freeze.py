@@ -40,11 +40,36 @@ import re
 import shlex
 import sys
 
-# Repo-relative, matched as prefixes (directories) or exact paths (files).
-FROZEN_DIRS = (
+# Repo-relative, matched as prefixes. Frozen because rewiring them invalidates the
+# deployed funnel's numbers (G0).
+DEPLOYED_DIRS = (
     "assets/models/",       # the deployed binder gate + isoform regressors (G0)
     "assets/library/",      # the wide library the deployed screen ranks (G0)
+    # The committed external-overlap reports. `external_overlap_audit.py` carries its
+    # own refusal to overwrite one, which is what covers the write this hook cannot
+    # see; this covers the door the hook *can* see — an editor or a `sed -i` straight
+    # into a published claim, which met no guard at all. Regenerating a report is a
+    # deliberate act that starts by deleting it, and that `rm` is refused here: run it
+    # with CHEM_ALLOW_ASSET_WRITE=1, which is the audit trail the hatch exists to be.
+    "assets/overlap/",
 )
+# Frozen directories whose files are scoring-only populations rather than deployed
+# assets. The two reasons are not interchangeable: a reader told "deployed asset"
+# about a seal goes looking for a deployment the seal is not part of, and misses that
+# rewriting it would retrofit the population a model is measured against — and is told
+# to regenerate the thing whose whole value is that it is never regenerated.
+SEALED_DIRS = (
+    # The Davis kinase audit sets (design §7). Sealed, not deployed: nine of the
+    # thirteen targets have no model yet, which is why they could be sealed at all, and
+    # the seal's whole value is that it was written before the models scored on it.
+    # `kinase_audit_seal.py` refuses to overwrite one from inside Python; this covers
+    # the editor and the shell.
+    "assets/kinase_audit/",
+)
+# The union is what the matcher walks, so a directory added to SEALED_DIRS alone is
+# frozen, and frozen with the seal's wording. Listing a sealed directory in
+# DEPLOYED_DIRS instead would freeze it under the G0 reason, silently.
+FROZEN_DIRS = DEPLOYED_DIRS + SEALED_DIRS
 FROZEN_FILES = (
     "assets/jak/JAK1.parquet",             # deployed training labels (G0)
     "assets/jak/JAK2.parquet",
@@ -57,6 +82,8 @@ FROZEN_FILES = (
 def frozen_reason(rel: str) -> str | None:
     for d in FROZEN_DIRS:
         if rel.startswith(d):
+            if d in SEALED_DIRS:
+                return f"{d} is a sealed evaluation population (G6) — scoring only."
             return f"{d} is a frozen deployed asset (G0)."
     if rel in FROZEN_FILES:
         if "sealed" in rel or "eval_split" in rel:
@@ -182,16 +209,30 @@ def main() -> int:
         if reason is None:
             return 0
 
+    # The tail branches the way `frozen_reason` branches the head, and for the same
+    # reason. "Regenerate it through its script" is the right advice for a deployed
+    # asset and the wrong advice for a seal: `scripts/reproduce.sh` regenerates nothing
+    # under `assets/kinase_audit/`, and regenerating a seal is the exact act the
+    # directory exists to forbid. This text is the one thing an agent reads at the
+    # moment it is blocked, so it must not send it to re-seal.
+    if "(G6)" in reason:
+        tail = ("Rewriting it would retrofit the population a model is measured "
+                "against, so there is nothing to regenerate it from: read it, score "
+                "against it, and leave it. Re-sealing is a deliberate act — delete "
+                "the committed file with CHEM_ALLOW_ASSET_WRITE=1 and re-run its seal "
+                "script from a clean tree (STATE 부록 §17), which itself refuses to "
+                "overwrite an existing seal.")
+    else:
+        tail = ("Editing it breaks the gate the deployed funnel's numbers rest on. "
+                "Regenerate it through its script (scripts/reproduce.sh) instead, "
+                "or — if this session is the approved wiring decision — re-run with "
+                "CHEM_ALLOW_ASSET_WRITE=1.")
+
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": (
-                f"{reason} Editing it breaks the gate the deployed funnel's "
-                "numbers rest on. Regenerate it through its script "
-                "(scripts/reproduce.sh) instead, or — if this session is the "
-                "approved wiring decision — re-run with CHEM_ALLOW_ASSET_WRITE=1."
-            ),
+            "permissionDecisionReason": f"{reason} {tail}",
         }
     }))
     return 0

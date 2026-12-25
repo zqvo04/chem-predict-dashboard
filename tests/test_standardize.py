@@ -1,7 +1,7 @@
 """Structure standardisation: one canonical parent form per compound."""
 from rdkit import Chem
 
-from src.standardize import standardize
+from src.standardize import inchikey_of, standardize
 
 # Ruxolitinib as the free base and as the phosphate salt PubChem returns for the
 # marketed drug. These must standardise to the same structure — the whole reason
@@ -46,3 +46,32 @@ def test_tautomer_canonicalisation_is_opt_in():
 def test_stereochemistry_survives():
     """ECFP4 ignores stereo, but the SMILES we store and display must not."""
     assert "@" in standardize(_RUX_FREE_BASE)
+
+
+# `inchikey_of` is the repo's one definition of molecular identity — every overlap
+# and dedup join goes through it, so its behaviour is pinned here rather than
+# re-derived at each call site.
+
+
+def test_inchikey_of_matches_salt_and_parent():
+    """Ruxolitinib free base and its phosphate salt -> one identity.
+
+    Reuses the constants this file already defines, so the one molecule is spelled
+    once: a second inline SMILES under the same name is a claim about which
+    compound was measured, and a wrong one is the same class of error as a number
+    no script reproduces.
+    """
+    key = inchikey_of(_RUX_FREE_BASE)
+    assert key is not None                                  # not a None == None pass
+    assert inchikey_of(_RUX_PHOSPHATE) == key
+
+
+def test_inchikey_of_separates_enantiomers():
+    assert inchikey_of("C[C@H](N)C(=O)O") != inchikey_of("C[C@@H](N)C(=O)O")
+
+
+def test_inchikey_of_returns_none_on_garbage():
+    assert inchikey_of("nonsense") is None
+    # A non-string must be a counted reject too, not an exception: callers map this
+    # over values parsed out of an external payload, where a null is possible.
+    assert inchikey_of(None) is None
