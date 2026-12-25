@@ -164,28 +164,18 @@ def test_the_gate_populations_are_the_committed_assets():
     assert neg.n_rows == 12144 and len(neg.standardised) == 12144
 
 
-def test_the_gate_training_sets_carry_davis_molecules():
-    """The subtraction design section 5c exists because of these two numbers."""
-    davis = set(davis_matrix.matrix_frame().inchikey)
-    neg = overlap.population_keys("gate_presumed_negatives", DEFAULT_PANEL)
-    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
-    assert len(davis & neg.standardised) == 12
-    assert len(davis & pos.standardised) == 14
-
-
-def test_the_skeleton_granularity_is_not_cosmetic():
-    """Global constraint: the fingerprint is stereo-blind, so a mirror image of a
-    trained molecule is trained. Full key understates the gate overlap by 8."""
-    davis = {k[:14] for k in davis_matrix.matrix_frame().inchikey}
-    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
-    assert len(davis & {k[:14] for k in pos.standardised}) == 22
-
 def test_every_population_name_has_a_seal_sentence():
     assert set(overlap.POPULATIONS) == {
         "train_JAK1", "train_JAK2", "train_JAK3", "cross_measured",
         "eval_split_eval", "sealed_negatives", "measured_negatives_eval",
         "library", "gate_positives", "gate_presumed_negatives"}
 ```
+
+세 개의 Davis 겹침 단언(12 / 14 / 22)은 **Task 3으로 옮겼다.** 커밋된 Davis 분자
+목록이 없기 때문이다: `assets/overlap/davis.json`은 수와 다이제스트만 담고 키는 담지 않고,
+`fetch_ligands`가 읽는 `data/external/davis/ligands.json`은 기트가 무시한다. Task 2 시점에
+그 단언을 쓰면 **이 컨테이너에서만 초록이고 새 클론에서는 `KeyError`**다. Task 3이 68개
+`inchikey`를 봉인하고 나면 네트워크도 스텁도 없이 커밋된 자산만으로 계산된다.
 
 - [ ] **Step 2: 실패를 확인한다**
 
@@ -272,6 +262,27 @@ def test_censored_rows_are_the_floor_and_carry_pkd_five():
     cens = frame[frame.is_censored]
     assert len(cens) == 31
     assert (cens.kd_nm == 10000.0).all() and (cens.pkd == 5.0).all()
+
+def test_the_sealed_keys_carry_the_gate_overlap_section_5c_rests_on():
+    """Moved here from Task 2: these are the first committed assets that hold the
+    Davis InChIKeys, so this is the first point the figures reproduce from
+    committed code alone — no network, no stub, no gitignored cache."""
+    davis = set(pd.read_parquet(seal.REPORT_DIR / "SRC.parquet")["inchikey"])
+    assert len(davis) == 68
+    neg = overlap.population_keys("gate_presumed_negatives", DEFAULT_PANEL)
+    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
+    assert len(davis & neg.standardised) == 12
+    assert len(davis & pos.standardised) == 14
+
+
+def test_the_skeleton_granularity_is_not_cosmetic():
+    """Global constraint: the fingerprint is stereo-blind, so a mirror image of a
+    trained molecule is trained. The full key understates the gate-positive
+    overlap by 8 molecules -- that gap is why skeleton is the rule."""
+    davis = {k[:14] for k in pd.read_parquet(seal.REPORT_DIR / "SRC.parquet")["inchikey"]}
+    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
+    assert len(davis & {k[:14] for k in pos.standardised}) == 22
+
 
 def test_refuses_to_overwrite_an_existing_seal(tmp_path):
     (tmp_path / "SRC.parquet").write_bytes(b"")
@@ -429,6 +440,11 @@ CLAUDE.md §5. 재현하는 것만 쓰고, 재현되지 않는 것은 쓰지 않
 - 차감 규칙과 **JAK 실측 수** — 68 → 24분자 / 72칸 / 검열 67 / 측정 결합 5, 그리고 측정 결합 5칸이므로 **양성 팔은 측정 불가**라는 것.
 - Task 4가 재현한 교정 비교 38 / 2와 §6의 두 한계(사전등록 아님, 상한 둘의 일치는 값을 고정하지 않음), `WINHZLLDWRZWRT…` 확인 결과.
 - **채점은 하지 않았다**는 것과 그 이유(A-seal), §5d 규칙이 설계 문서에 사전등록된 채 남아 있다는 것.
+- **커밋된 D0 보고서를 고정된 채로 둔다는 결정과 그 이유.** `assets/overlap/davis.json`과
+  `kiba.json`은 모집단 8개를 담고 있는데 `POPULATIONS`는 이제 10개다. 두 보고서는 D0의
+  봉인된 산출물이고 고정 커밋·다이제스트에 묶여 있으며, 담고 있는 8행의 수는 그대로 옳다 —
+  엔진에 모집단 둘이 늘었다고 그 8행이 무효가 되지 않는다. 재생성은 의도적 행위이고 자산
+  훅이 막는다. 엔진과 보고서를 대조하는 독자가 설명 없는 불일치를 보지 않도록 §17에 적는다.
 - 재현 상태 표에 §17 행을 더하고, 부록에 `python scripts/kinase_audit_seal.py`(동결 훅 때문에 재생성은 `CHEM_ALLOW_ASSET_WRITE=1`로 먼저 지워야 한다는 단서 포함)와 `python scripts/davis_seal_calibration.py`를 더한다.
 
 - [ ] **Step 6: 전체 스위트와 lint, 그리고 심어진 캐시 격리**
