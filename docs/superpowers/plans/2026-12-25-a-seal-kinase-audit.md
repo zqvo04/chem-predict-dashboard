@@ -449,6 +449,11 @@ CLAUDE.md §5. 재현하는 것만 쓰고, 재현되지 않는 것은 쓰지 않
 
 - [ ] **Step 6: 전체 스위트와 lint, 그리고 심어진 캐시 격리**
 
+예산 주의: `tests/test_external_overlap_audit.py` 하나가 이제 **약 9분**이다(Task 2가
+모집단을 8개에서 10개로 늘렸고, 그 파일은 `set(POPULATIONS)` 전부로 보고서를 짓는다).
+느린 게 아니라 설계의 정직한 비용이므로 고치지 않는다 — 메모이즈는 CLAUDE.md §2가
+금지하는 예측성 추상화다. 전체 스위트가 40분대인 것을 예상하고 돌릴 것.
+
 Run: `python -m pytest tests/ -q && ruff check .`
 Expected: 기존 실패 하나(`test_app_smoke.py::test_campaign_mode_opens_a_panel_then_screens_it`, 이 브랜치 이전부터 깨져 있음)와 live PubChem 스킵 하나 외에 전부 통과
 
