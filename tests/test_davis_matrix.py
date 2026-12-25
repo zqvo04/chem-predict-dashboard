@@ -26,6 +26,7 @@ import numpy as np
 import pytest
 
 from src.data import davis_matrix, external
+from src.standardize import inchikey_of
 
 _SMILES = {"L1": "CCO", "L2": "c1ccccc1"}
 _PROTEINS = {"SRC": "MSEQ", "ABL1": "MSEQ"}
@@ -121,6 +122,12 @@ def test_two_ids_one_inchikey_are_kept_as_rows_and_counted(monkeypatch, tmp_path
     assert len(frame[frame.protein_key == "SRC"]) == 2
 
 
+def test_identity_is_the_inchikey_of_the_rows_own_smiles(monkeypatch, tmp_path):
+    """Identity is InChIKey, and the column has to be that key rather than any other."""
+    frame = _stub_frame(monkeypatch, tmp_path)
+    assert frame.inchikey.tolist() == [inchikey_of(smi) for smi in frame.smi]
+
+
 def test_rows_follow_the_ligand_jsons_parse_order_not_a_sorted_one(
     monkeypatch, tmp_path
 ):
@@ -161,3 +168,14 @@ def test_the_digest_is_of_the_served_bytes(monkeypatch):
     monkeypatch.setattr(external, "_download", lambda url: raw)
     _, digest = davis_matrix.fetch_matrix()
     assert digest == hashlib.sha256(raw).hexdigest()
+
+
+def test_the_frame_carries_the_digest_and_the_commit(monkeypatch, tmp_path):
+    """The seal's manifest quotes these two, and one assignment is all that carries them."""
+    import hashlib
+
+    matrix = np.full((2, 2), 100.0)
+    _stub(monkeypatch, _SMILES, _PROTEINS, matrix)
+    frame = davis_matrix.matrix_frame(root=tmp_path)
+    assert frame.attrs["sha256"] == hashlib.sha256(pickle.dumps(matrix)).hexdigest()
+    assert frame.attrs["commit"] == external.DEEPDTA_COMMIT

@@ -19,7 +19,10 @@ allowlist is a module prefix rather than a list of three names: numpy moved
 `multiarray` from `numpy.core` to `numpy._core`, so a pickle written against one path
 is unpickled through whichever shim the installed numpy provides. Narrowing to two
 globals, or to one module path, means the seal cannot be built at all on some numpy
-versions. It was written by python 2, so it needs `encoding="latin1"`.
+versions. It was written by python 2, so it needs `encoding="latin1"`. The allowlist is
+therefore a guard against the wrong file, not against a hostile one — it admits any
+attribute of any `numpy` submodule — and what actually defends this read is that the
+URL names a pinned commit and the seal publishes the digest of the bytes it got.
 
 **No cache.** The sealed parquet is the only persistent copy of these numbers; a second
 cache format under `data/` would be a second place for them to drift, and a digest
@@ -49,9 +52,12 @@ import pandas as pd
 from src.data import external
 from src.standardize import inchikey_of
 
-# Built from the commit `external` pinned rather than from a second copy of the hash:
-# two spellings of one pin is one pin that can drift.
-MATRIX_URL = f"https://raw.githubusercontent.com/hkmztrk/DeepDTA/{external.DEEPDTA_COMMIT}/data/davis/Y"
+# Built from `external`'s own pinned base rather than from a second copy of the host,
+# the repository and the commit: two spellings of one pin is one pin that can drift.
+# `_RAW` is module-private, and reaching across for it is the lesser of the two evils —
+# a private name that moves breaks this import loudly, whereas a re-spelled URL that
+# stops agreeing with `external`'s breaks nothing until the digests disagree.
+MATRIX_URL = f"{external._RAW}/davis/Y"
 
 # Davis reports no-binding as Kd = 10,000 nM rather than as a missing cell, so the
 # floor is a censoring threshold and not a measurement: pKd 5.0 means "weaker than
@@ -76,11 +82,10 @@ def _loads(raw: bytes) -> np.ndarray:
     return _NumpyOnlyUnpickler(io.BytesIO(raw), encoding="latin1").load()
 
 
-def fetch_matrix(root: Path | None = None) -> tuple[np.ndarray, str]:
+def fetch_matrix() -> tuple[np.ndarray, str]:
     """The pinned `Y` and the sha256 of the bytes it was parsed from.
 
-    `root` is accepted so that every fetcher in this module takes the same argument;
-    there is no cache here for it to name.
+    No `root`: `external`'s fetchers take one because they cache, and this does not.
     """
     raw = external._download(MATRIX_URL)
     return _loads(raw), hashlib.sha256(raw).hexdigest()
@@ -106,7 +111,7 @@ def matrix_frame(root: Path | None = None) -> pd.DataFrame:
     """
     ligands, _ = external.fetch_ligands("davis", root=root)
     proteins, _ = external.fetch_proteins("davis", root=root)
-    matrix, digest = fetch_matrix(root=root)
+    matrix, digest = fetch_matrix()
 
     if matrix.shape != (len(ligands), len(proteins)):
         raise RuntimeError(
