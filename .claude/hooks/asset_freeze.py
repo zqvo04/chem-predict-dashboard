@@ -51,6 +51,19 @@ FROZEN_DIRS = (
     # deliberate act that starts by deleting it, and that `rm` is refused here: run it
     # with CHEM_ALLOW_ASSET_WRITE=1, which is the audit trail the hatch exists to be.
     "assets/overlap/",
+    # The Davis kinase audit sets (design §7). Sealed, not deployed: nine of the
+    # thirteen targets have no model yet, which is why they could be sealed at all, and
+    # the seal's whole value is that it was written before the models scored on it.
+    # `kinase_audit_seal.py` refuses to overwrite one from inside Python; this covers
+    # the editor and the shell.
+    "assets/kinase_audit/",
+)
+# Frozen directories whose files are scoring-only populations rather than deployed
+# assets. The two reasons are not interchangeable: a reader told "deployed asset"
+# about a seal goes looking for a deployment the seal is not part of, and misses that
+# rewriting it would retrofit the population a model is measured against.
+SEALED_DIRS = (
+    "assets/kinase_audit/",
 )
 FROZEN_FILES = (
     "assets/jak/JAK1.parquet",             # deployed training labels (G0)
@@ -64,6 +77,8 @@ FROZEN_FILES = (
 def frozen_reason(rel: str) -> str | None:
     for d in FROZEN_DIRS:
         if rel.startswith(d):
+            if d in SEALED_DIRS:
+                return f"{d} is a sealed evaluation population (G6) — scoring only."
             return f"{d} is a frozen deployed asset (G0)."
     if rel in FROZEN_FILES:
         if "sealed" in rel or "eval_split" in rel:

@@ -23,6 +23,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "hooks" / "asset_freeze.py"
 
+sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
+import asset_freeze as hook  # noqa: E402
+
 SEALED = "assets/jak/sealed_negatives.parquet"   # G6, scoring only
 EVAL = "assets/jak/eval_split.parquet"           # G6, scoring only
 MODEL = "assets/models/CHEMBL203.pkl"            # G0, deployed
@@ -147,3 +150,34 @@ def test_the_audits_own_write_path_is_not_refused():
     """
     assert not denied(run_hook(bash("python scripts/external_overlap_audit.py davis")))
     assert not denied(run_hook(bash(f"cat {REPORT}")))
+
+
+SEAL = "assets/kinase_audit/SRC.parquet"
+
+
+def test_kinase_audit_is_frozen_as_a_sealed_population_not_a_deployed_asset():
+    """The seal is scoring-only (G6), and the refusal has to say so.
+
+    `assets/models/` and `assets/library/` are frozen because rewiring a deployed
+    asset invalidates the funnel's numbers; this directory is frozen because it is the
+    population nine not-yet-existing models will be scored against. A reader who is
+    told "frozen deployed asset" about a seal learns the wrong reason and, worse, will
+    look for the deployment it is not part of.
+    """
+    reason = hook.frozen_reason(SEAL)
+    assert reason and "sealed" in reason and "G6" in reason
+    assert "G0" not in reason
+
+
+def test_the_seal_scripts_own_write_path_is_not_blocked():
+    """The script writes the parquets from inside Python, which this hook cannot see
+    and does not try to; what it shuts is the editor and the shell."""
+    assert hook.shell_reason("python scripts/kinase_audit_seal.py") is None
+    assert hook.shell_reason(f"rm {SEAL}") is not None
+    assert hook.shell_reason(f"python -c \"import pandas; pandas.read_parquet('{SEAL}')\"") is None
+
+
+def test_every_committed_seal_and_its_manifest_is_frozen():
+    for path in sorted(p.relative_to(ROOT).as_posix()
+                       for p in (ROOT / "assets" / "kinase_audit").iterdir()):
+        assert hook.frozen_reason(path), path
