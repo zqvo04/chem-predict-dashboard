@@ -1479,10 +1479,16 @@ python -m pytest -q                                    # 268 passed, 1 failed, 3
 # 이전 판 "181 passed (2026-08-08)"을 대체한다 — 수집 272건으로 늘었고, 실패 1건은
 # tests/test_app_smoke.py의 상태 의존 단언이다(§15f). 측정 수치와는 무관하다.
 # 위 268/272는 §15 측정 시점의 기록이고, "301 passed · 수집 303"은 §16 측정 시점(2026-12-24)의
-# 기록이다. 이 브랜치가 A-seal 테스트를 더했다 — 2026-12-25의 전체 실행은
-# 374 passed, 1 failed, 1 skipped (수집 376)이었고(§17), 그 뒤 §17e의 골격 조인 테스트
-# 하나가 더해져 지금 수집은 377이다. 실패 1건은 §15f와 같은
-# tests/test_app_smoke.py의 상태 의존 단언이고 측정 수치와 무관하다.
+# 기록이다. 이 브랜치가 A-seal 테스트를 더했다 — 이 절(§17)의 수치는
+# **379 passed, 1 failed, 1 skipped (수집 381), 2026-12-25 측정**이다.
+# 측정 조건을 명시한다: gitignore 대상 산출물을 전부 치운 트리에서 쟀다 —
+# data/chem.duckdb도, data/external/ 캐시도, data/ 아래 어느 캐시도 없는 상태,
+# 즉 fresh clone과 같은 상태다. 이전 판의 "374 passed, 1 failed, 1 skipped (수집 376)"은
+# **이 컨테이너에서만** 녹색이었다 — tests/test_external_overlap_audit.py의 store-present
+# 분기가 gitignore 대상 store를 실제로 열었기 때문에 fresh clone에서는 실패 2건이었다.
+# 그 테스트는 이제 store를 스텁한다.
+# 남은 실패 1건은 §15f와 같은 tests/test_app_smoke.py의 상태 의존 단언
+# (test_campaign_mode_opens_a_panel_then_screens_it)이고 측정 수치와 무관하다.
 # requirements-dev.txt 없이 돌리면 tests/test_db.py가 모듈 단위로 건너뛰어진다
 # (duckdb는 dev 전용). 2026-08-08의 "160 passed + 1 skipped"는 2026-12-24에 다시
 # 재지 않았다 — dev 의존성을 깔고 쟀기 때문이다(§15f).
