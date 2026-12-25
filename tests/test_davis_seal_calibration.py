@@ -27,7 +27,7 @@ def _fail(*args: object, **kwargs: object) -> None:
         f"seals alone (args={args!r})")
 
 
-def test_calibration_reads_only_committed_assets(monkeypatch):
+def test_the_calibration_fetches_nothing(monkeypatch):
     monkeypatch.setattr(external, "_download", _fail)      # any fetch is a bug
     assert len(cal.calibration()) == 40
 

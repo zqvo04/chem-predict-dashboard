@@ -95,10 +95,16 @@ def main() -> None:
     for row in exceeding.itertuples():
         print(f"    {row.inchikey}  {row.isoform}  "
               f"davis pKd {row.davis_pkd:.3f} vs bound {row.pchembl_upper:.3f}")
-    censored = int(cells.davis_censored.sum())
-    ties = int(((cells.davis_pkd == 5.0) & (cells.pchembl_upper == 5.0)).sum())
-    print(f"  of which censored on the Davis side: {censored}/{len(cells)}; "
-          f"both sides at the floor 5.0: {ties}/{len(cells)}")
+    # Scoped to the non-contradicting cells, because that is what the closing line
+    # calls them. The two quantities coincide on today's 40 — no exceeding cell is
+    # censored — but on a sealed bound below 5.0 (the undefined case this module's
+    # docstring warns about) a censored cell would be labelled `davis_exceeds_bound`,
+    # and a count taken over all 40 would then describe cells it had not counted.
+    settled = cells[cells.verdict == "no_contradiction"]
+    censored = int(settled.davis_censored.sum())
+    ties = int(((settled.davis_pkd == 5.0) & (settled.pchembl_upper == 5.0)).sum())
+    print(f"  of those, censored on the Davis side: {censored}/{len(settled)}; "
+          f"both sides at the floor 5.0: {ties}/{len(settled)}")
     print("Exploratory, not a gate (design §6): the comparison was run before its "
           "criterion was written, and agreeing upper bounds do not pin the value. "
           f"{censored} of the non-contradicting cells are a Davis censoring floor "
