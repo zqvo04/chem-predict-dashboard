@@ -103,9 +103,13 @@ def test_the_gate_populations_are_the_committed_assets():
     at `pchembl >= 6.0` — `negatives.POSITIVE_PCHEMBL` and the isoform union are the
     whole of `positive_smiles`, so the committed copies give the same set without the
     ChEMBL fetch that `positive_smiles` would do and without the runtime cache that
-    fetch would plant over the committed assets (G0). The seven-molecule gap between
-    15,453 stored SMILES and 15,446 distinct keys is the ~0.5 % un-standardised rows
-    the module docstring names; `gate_presumed_negatives` has no such gap.
+    fetch would plant over the committed assets (G0).
+
+    The gap between 15,453 stored SMILES and 15,446 distinct keys is not a drop:
+    `n_unparsed` is 0 and nothing vanishes. 14 of the stored strings meet at 7 keys —
+    7 pairs, and in each pair exactly one member is a form `standardize()` would
+    rewrite (30 of the 15,453 are, 0.19 %). Two stored SMILES, one molecule.
+    `gate_presumed_negatives` has no such pair.
     """
     panel = get_panel("jak")
     pos = overlap_mod.population_keys("gate_positives", panel)

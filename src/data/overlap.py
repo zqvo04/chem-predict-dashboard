@@ -49,8 +49,9 @@ from src.panels import PanelSpec
 from src.standardize import inchikey_of
 
 # `negatives.POSITIVE_PCHEMBL`, spelled again rather than imported: `src.data.negatives`
-# imports `panel_data` and `chembl_client`, and this module's docstring says why it
-# imports neither — reaching for the constant would reach a rebuild path with it. Two
+# imports both `panel_data` and `chembl_client`, and this module imports neither — for
+# `panel_data` the reason the docstring above gives, and `chembl_client` is the live
+# fetch itself. Reaching for the constant would reach a rebuild path with it. Two
 # spellings of one threshold can drift, so the gap is closed by a test that pins the
 # resulting population size against the committed parquet rather than by the import.
 GATE_POSITIVE_PCHEMBL = 6.0
@@ -102,6 +103,14 @@ class KeySet:
     row count honest is what lets a reader check the number against the file.
     `n_unparsed` counts rows whose standardised key could not be derived at all —
     counted, never dropped.
+
+    **`gate_positives` is the one population where `n_rows` is not parquet rows.**
+    It is distinct SMILES after a union over the three isoform parquets, which hold
+    9,618 + 11,000 + 6,251 = 26,869 rows at `pchembl >= 6.0` against `n_rows ==
+    15,453`: a molecule measured on all three isoforms is three rows and one entry.
+    The union is what makes the population the same set as `negatives.positive_smiles`,
+    which is the point of naming it, so the exception is named here rather than
+    removed. A reader checking 15,453 against the files has to union them too.
     """
 
     name: str
