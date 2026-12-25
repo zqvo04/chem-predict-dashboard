@@ -157,11 +157,28 @@ def test_gate_populations_are_known_and_nonempty():
         ks = overlap.population_keys(name, DEFAULT_PANEL)
         assert ks.n_rows > 0 and ks.standardised
 
-def test_the_gate_presumed_negatives_carry_davis_molecules():
-    """The subtraction design section 5c exists because of this number."""
-    ks = overlap.population_keys("gate_presumed_negatives", DEFAULT_PANEL)
+def test_the_gate_populations_are_the_committed_assets():
+    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
+    neg = overlap.population_keys("gate_presumed_negatives", DEFAULT_PANEL)
+    assert pos.n_rows == 15453 and len(pos.standardised) == 15446
+    assert neg.n_rows == 12144 and len(neg.standardised) == 12144
+
+
+def test_the_gate_training_sets_carry_davis_molecules():
+    """The subtraction design section 5c exists because of these two numbers."""
     davis = set(davis_matrix.matrix_frame().inchikey)
-    assert len(davis & ks.standardised) == 12
+    neg = overlap.population_keys("gate_presumed_negatives", DEFAULT_PANEL)
+    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
+    assert len(davis & neg.standardised) == 12
+    assert len(davis & pos.standardised) == 14
+
+
+def test_the_skeleton_granularity_is_not_cosmetic():
+    """Global constraint: the fingerprint is stereo-blind, so a mirror image of a
+    trained molecule is trained. Full key understates the gate overlap by 8."""
+    davis = {k[:14] for k in davis_matrix.matrix_frame().inchikey}
+    pos = overlap.population_keys("gate_positives", DEFAULT_PANEL)
+    assert len(davis & {k[:14] for k in pos.standardised}) == 22
 
 def test_every_population_name_has_a_seal_sentence():
     assert set(overlap.POPULATIONS) == {
@@ -178,7 +195,15 @@ Expected: FAIL — `Unknown population 'gate_positives'`
 - [ ] **Step 3: `POPULATIONS`과 `population_keys`를 넓힌다**
 
 - `gate_presumed_negatives`: `panel.data_bundled / "negatives.parquet"`의 `smi` 열 → `_keys_from_smiles`.
-- `gate_positives`: `positive_smiles(panel, use_cache=False)` → `_keys_from_smiles`. `negatives`를 모듈 상단에서 import하면 순환이 된다(`negatives`가 `jak`를 import한다) — `library.py:69`의 `_gate_training_smiles`가 쓰는 함수 안 지연 import 패턴을 따른다.
+- `gate_positives`: **커밋된 자산에서** 직접 읽는다 — `panel.data_bundled / f"{iso}.parquet"`
+  셋(JAK1·JAK2·JAK3)의 `pchembl >= 6.0` 행의 `smi` 합집합 → `_keys_from_smiles`.
+  `src.data.negatives.positive_smiles`를 **호출하지 않는다**: `use_cache=False`는
+  `cc.fetch_activities`로 ChEMBL을 새로 받고 `panel.data_cache`에 써서 커밋된 자산을
+  가리는 런타임 캐시를 심으며(= 자산 재생성, G0 위반), `use_cache=True`는 `_cached`가
+  `data_cache`를 `data_bundled`보다 **먼저** 보므로 그 캐시가 있으면 그것을 읽고 없으면
+  같은 페치로 떨어진다. 두 값 다 테스트에 쓸 수 없다. `POSITIVE_PCHEMBL = 6.0`과
+  아이소폼 합집합이 `positive_smiles`의 정의 전부이므로, 커밋된 사본에서 같은 값이 나온다.
+  `POPULATIONS`의 다른 여덟 항목도 전부 커밋된 파케이를 읽는다.
 - 두 설명 문장은 그 모집단이 **학습셋**이라는 것과, 감사셋에서 빼지 않으면 통과율이 암기라는 것을 말한다.
 
 - [ ] **Step 4: 통과를 확인한다**
