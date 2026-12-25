@@ -839,8 +839,7 @@ persist across processes. **151 tests green** (132 before).
 conformal coverage and AD separation have not been measured, so its ranking is a
 hypothesis. The registry records rounds but nothing yet *reads* round N to choose
 round N+1; that is the acquisition function, and it is Phase 3. The v1 pipeline
-(`src/pipeline.py`) is unchanged and still runs from its CLI — it is simply no
-longer wired into the dashboard.
+has since been removed (git history keeps it).
 
 ### Reproduce
 

@@ -2,7 +2,6 @@
 import numpy as np
 
 from src.models import property_models as pm
-from src import pipeline
 
 
 def test_augmented_matrix_width_and_mask():
@@ -22,7 +21,3 @@ def test_bundled_models_load_and_predict():
     assert np.isnan(out.loc[1, "logS_pred"]) and np.isnan(out.loc[1, "tox_prob"])
     assert ((out["tox_prob"].dropna() >= 0) & (out["tox_prob"].dropna() <= 1)).all()
 
-
-def test_sol_norm_maps_to_unit_interval():
-    out = pipeline._sol_norm([-7.0, -6.0, -3.5, -1.0, 0.5])
-    assert out.tolist() == [0.0, 0.0, 0.5, 1.0, 1.0]

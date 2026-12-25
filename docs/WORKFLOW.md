@@ -350,7 +350,6 @@ run back down the funnel — a cycle, not a one-way street. Honest deliverable: 
 | `src/mpo.py` | **new** | QED / solubility / tox → MPO desirability (Tier 2 annotation) |
 | `src/filters/druglikeness.py` | reuse | Tier 0 Ro5 + PAINS |
 | `src/funnel.py` | **new** | tiered wide screen (Tier 0-2) + SELECT-to-contract |
-| `src/pipeline.py` | reuse | v1 single-target screen (unchanged) |
 | `src/models/isoform_regressor.py` | **new** | per-isoform pchembl regressor |
 | `src/models/binder_gate.py` | **new** | Tier-0.5 binder gate (JAK binder vs presumed-inactive) (STEP 10) |
 | `src/selectivity.py` | **new** | hybrid gap `S`; shared |

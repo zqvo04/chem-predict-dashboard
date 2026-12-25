@@ -153,7 +153,7 @@ pchembl**이다. gap을 떼면 제약이 통째로 사라진다.
 
 v1이 폐기된 이유는 단일 타깃이어서가 아니라 **검증되지 않은 복합 점수** 때문이다
 (`0.5·activity + 0.2·QED + 0.15·solubility + 0.15·(1 − tox)`). 단일 타깃 + 게이트 + AD +
-conformal은 v1이 아니다. v1 CLI는 아직 살아 있다 (`python -m src.pipeline EGFR --top 15`).
+conformal은 v1이 아니다. v1 코드는 이후 삭제했다 (git 이력에 남아 있다).
 
 ### 4c. 받아야 할 대가 둘
 
