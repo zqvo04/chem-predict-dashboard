@@ -21,8 +21,30 @@ Design §6, carried over verbatim in substance:
     bounds agreeing**, and two agreeing upper bounds do not pin the value down. What
     these 40 cells say is "Davis did not overturn the seal", not "the seal is right".
 
+**How weak the 38 are, in counts.** 36 of the 40 cells are censored on the Davis side
+(`davis_censored`, `davis_pkd` exactly 5.0 — the no-binding floor), and 17 of the 40
+are the identical floor 5.0 on both sides. So 36 of the 38 "no contradiction" cells
+are two assays independently reporting nothing measurable at their own detection
+limits, and in 17 of them the agreement is definitional rather than evidential. The
+38 may not be quoted without these two counts.
+
+**The verdict reads `davis_pkd` as a value, and for a censored cell it is a bound.**
+A censored Davis cell says the true pKd is <= 5.0, so it cannot contradict a sealed
+bound at or above 5.0, and the `>` comparison is sound for those cells only because
+of that. For a sealed bound *below* 5.0 the verdict is undefined — a censored 5.0
+against a bound of 4.52 would be labelled `davis_exceeds_bound` when both statements
+are "<=" and nothing is contradicted. No such bound occurs in the current 40 (the
+minimum `pchembl_upper` among the censored cells is exactly 5.0), but
+`assets/jak/sealed_negatives.parquet` holds 65 rows below 5.0, so extending this
+comparison to another target or a later seal has to settle the censored case first.
+
 Identity is the full InChIKey, and the join is `(inchikey, seal target == sealed
-negative isoform)`; the output calls that column `isoform`.
+negative isoform)`; the output calls that column `isoform`. The granularity is
+load-bearing and the 40 is not invariant to it: joining on the 14-character InChIKey
+skeleton — the granularity this repository subtracts on, because the deployed
+fingerprint is stereo-blind — admits 6 further cells and 2 further molecules, 46 / 16
+rather than 40 / 14. A sealed bound was measured on the exact stereoisomer, so the
+comparison is on the full key.
 """
 from __future__ import annotations
 
@@ -73,8 +95,15 @@ def main() -> None:
     for row in exceeding.itertuples():
         print(f"    {row.inchikey}  {row.isoform}  "
               f"davis pKd {row.davis_pkd:.3f} vs bound {row.pchembl_upper:.3f}")
+    censored = int(cells.davis_censored.sum())
+    ties = int(((cells.davis_pkd == 5.0) & (cells.pchembl_upper == 5.0)).sum())
+    print(f"  of which censored on the Davis side: {censored}/{len(cells)}; "
+          f"both sides at the floor 5.0: {ties}/{len(cells)}")
     print("Exploratory, not a gate (design §6): the comparison was run before its "
-          "criterion was written, and agreeing upper bounds do not pin the value.")
+          "criterion was written, and agreeing upper bounds do not pin the value. "
+          f"{censored} of the non-contradicting cells are a Davis censoring floor "
+          f"and {ties} are the same floor on both sides, so their agreement is "
+          "largely definitional rather than evidential.")
 
 
 if __name__ == "__main__":

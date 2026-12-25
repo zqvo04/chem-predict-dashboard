@@ -3,13 +3,15 @@
 Design §6's 40-cell table came from a scratch script that was never committed, so
 under CLAUDE.md §5 it may not be quoted. These tests are the other half of that rule:
 the comparison has to come out of `assets/kinase_audit/JAK{1,2,3}.parquet` and
-`assets/jak/sealed_negatives.parquet` alone, on a fresh clone with no network and no
-fetcher cache — `data/external/` is gitignored, so a check that reached it would be
-green here and red there.
+`assets/jak/sealed_negatives.parquet`, both committed, with no network.
 
-The first test fails on any fetch twice over: the autouse guard in `tests/conftest.py`
-replaces `requests.get`, and `external._download` is replaced here as well, so a call
-that reached the network through either name names itself.
+What these tests pin is exactly that — **no fetch**, twice over: the autouse guard in
+`tests/conftest.py` replaces `requests.get`, and `external._download` is replaced here
+as well, so a call that reached the network through either name names itself. They do
+**not** pin which files are read. A read of the gitignored fetcher cache under
+`data/external/` is a plain `pd.read_parquet` and would pass here while failing on a
+fresh clone; that `calibration()` reads only the two committed seals is a property of
+the implementation, which a reader has to check there.
 """
 from __future__ import annotations
 
