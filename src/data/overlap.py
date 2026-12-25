@@ -48,6 +48,13 @@ from rdkit import Chem
 from src.panels import PanelSpec
 from src.standardize import inchikey_of
 
+# `negatives.POSITIVE_PCHEMBL`, spelled again rather than imported: `src.data.negatives`
+# imports `panel_data` and `chembl_client`, and this module's docstring says why it
+# imports neither — reaching for the constant would reach a rebuild path with it. Two
+# spellings of one threshold can drift, so the gap is closed by a test that pins the
+# resulting population size against the committed parquet rather than by the import.
+GATE_POSITIVE_PCHEMBL = 6.0
+
 # Report name -> one line saying what the population is and what seals it. This is
 # the complete set of populations the engine knows; a name outside it is an error
 # rather than an empty result, so a typo in a report cannot read as "no overlap".
@@ -73,6 +80,16 @@ POPULATIONS: dict[str, str] = {
     "library": (
         "Wide screening library — committed assets/library/library.parquet; built "
         "from 20 source targets and JAK-shaped, so it is not a neutral population"),
+    "gate_positives": (
+        "Binder-gate positive training set — the union over the three isoforms of "
+        "committed assets/jak/{JAK1,JAK2,JAK3}.parquet at pchembl >= 6.0, which is "
+        "negatives.POSITIVE_PCHEMBL; the gate was TRAINED on these, so an audit set "
+        "that keeps them measures recall of a lookup, not prediction"),
+    "gate_presumed_negatives": (
+        "Binder-gate presumed-negative training set — committed "
+        "assets/jak/negatives.parquet, physchem-matched actives of other targets "
+        "assumed inactive on JAK; the gate was TRAINED on these too, so a pass rate "
+        "quoted over an audit set that keeps them is memorisation"),
 }
 
 
@@ -180,6 +197,19 @@ def population_keys(name: str, panel: PanelSpec) -> KeySet:
     elif name == "sealed_negatives":
         ks = _keys_from_inchikeys(
             pd.read_parquet(panel.data_bundled / "sealed_negatives.parquet")["inchikey"])
+    elif name == "gate_positives":
+        # `positive_smiles` is a set of SMILES unioned over the isoforms, so the row
+        # count is molecules-as-stored, not parquet rows: a molecule measured on all
+        # three isoforms is one entry. Read from the committed bundle and never from
+        # `positive_smiles` itself, which fetches ChEMBL and writes `data_cache/`.
+        positives: set[str] = set()
+        for iso in panel.isoforms:
+            frame = pd.read_parquet(panel.data_bundled / f"{iso}.parquet")
+            positives |= set(frame.loc[frame["pchembl"] >= GATE_POSITIVE_PCHEMBL, "smi"])
+        ks = _keys_from_smiles(sorted(positives))
+    elif name == "gate_presumed_negatives":
+        ks = _keys_from_smiles(
+            pd.read_parquet(panel.data_bundled / "negatives.parquet")["smi"])
     elif name == "measured_negatives_eval":
         negatives = pd.read_parquet(panel.data_bundled / "measured_negatives.parquet")
         ks = _keys_from_inchikeys(negatives[negatives["fold"] == "eval"]["inchikey"])

@@ -49,10 +49,10 @@ def test_population_keys_reported_raw_and_standardised():
     assert len(pop.standardised) == 1
 
 
-def test_every_population_name_has_a_description():
-    """Exactly these eight, each described.
+def test_every_population_name_has_a_seal_sentence():
+    """Exactly these ten, each described.
 
-    Equality rather than containment: a ninth population — in particular one read
+    Equality rather than containment: a further population — in particular one read
     from the optional evidence store — would make Task 4's report depend on whether
     duckdb and the store happen to be present in the environment. And a name whose
     description is blank is a number with no named population, which the plan's
@@ -60,7 +60,8 @@ def test_every_population_name_has_a_description():
     """
     assert set(overlap_mod.POPULATIONS) == {
         "train_JAK1", "train_JAK2", "train_JAK3", "cross_measured",
-        "eval_split_eval", "sealed_negatives", "measured_negatives_eval", "library"}
+        "eval_split_eval", "sealed_negatives", "measured_negatives_eval",
+        "library", "gate_positives", "gate_presumed_negatives"}
     for name, description in overlap_mod.POPULATIONS.items():
         assert isinstance(description, str) and description.strip(), name
 
@@ -87,3 +88,27 @@ def test_overlap_publishes_the_raw_key_counts_beside_the_standardised_ones():
     assert out["n_population_raw"] == len(salt.raw)
     assert out["n_overlap_full_raw"] == 1
     assert out["n_overlap_full"] == 0            # matching is still on standardised
+
+
+def test_gate_populations_are_known_and_nonempty():
+    for name in ("gate_positives", "gate_presumed_negatives"):
+        ks = overlap_mod.population_keys(name, get_panel("jak"))
+        assert ks.n_rows > 0 and ks.standardised
+
+
+def test_the_gate_populations_are_the_committed_assets():
+    """The counts a reader can check against the committed parquet, by hand.
+
+    `gate_positives` is the union over the three isoforms of `assets/jak/{iso}.parquet`
+    at `pchembl >= 6.0` — `negatives.POSITIVE_PCHEMBL` and the isoform union are the
+    whole of `positive_smiles`, so the committed copies give the same set without the
+    ChEMBL fetch that `positive_smiles` would do and without the runtime cache that
+    fetch would plant over the committed assets (G0). The seven-molecule gap between
+    15,453 stored SMILES and 15,446 distinct keys is the ~0.5 % un-standardised rows
+    the module docstring names; `gate_presumed_negatives` has no such gap.
+    """
+    panel = get_panel("jak")
+    pos = overlap_mod.population_keys("gate_positives", panel)
+    neg = overlap_mod.population_keys("gate_presumed_negatives", panel)
+    assert pos.n_rows == 15453 and len(pos.standardised) == 15446
+    assert neg.n_rows == 12144 and len(neg.standardised) == 12144
