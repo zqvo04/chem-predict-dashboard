@@ -70,6 +70,13 @@ SUBTRACTION_RULE = (
 
 ASSAY = "Kd"
 
+# Davis 2011 at the pinned commit is 68 ligands × 442 proteins, and the seal is one row
+# per ligand. A seal shorter than this means a ligand was dropped — an unparseable
+# SMILES is the live path (`matrix_frame` counts those into `n_unparsed`) — which makes
+# the audit set smaller than the one the design pre-registered. `main` refuses it
+# rather than leaving the count in the manifest for a reader to notice.
+N_LIGANDS = 68
+
 
 def build_seal(frame: pd.DataFrame, target: str) -> pd.DataFrame:
     """One target's 68 rows out of the long matrix frame, in the design §7 column order.
@@ -174,6 +181,15 @@ def main() -> None:
             f"{missing}. The table is the authority — do not substitute a key.")
 
     seals = {target: build_seal(frame, target) for target in COLUMNS}
+    short = {t: len(rows) for t, rows in seals.items() if len(rows) != N_LIGANDS}
+    if short:
+        raise SystemExit(
+            f"the Davis ligand mapping has {N_LIGANDS} molecules and these seals are "
+            f"not that long: {short} (n_unparsed={frame.attrs['n_unparsed']}). A seal "
+            "short by a dropped ligand is a smaller audit set than the one this "
+            "design pre-registered; refusing rather than writing it and noting the "
+            "count in the manifest, which nobody rereads.")
+
     for target, rows in seals.items():
         path = write_seal(rows, target, REPORT_DIR, dirty)
         print(f"{target:>8}  {len(rows):>3} rows  "
