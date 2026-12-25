@@ -393,6 +393,10 @@ Expected: PASS
 
 - [ ] **Step 5: `docs/STATE.md` §17을 쓴다**
 
+**먼저 게이트 하나:** Task 1~4의 보고서에 적힌 실제 페이로드 수치(다이제스트, 행 수,
+검열 칸 수 등)는 **커밋된 스크립트가 재현하지 못하면 §17에도 매니페스트에도 쓰지 않는다.**
+CLAUDE.md §5. 재현하는 것만 쓰고, 재현되지 않는 것은 쓰지 않았다고 §17에 적는다.
+
 담을 것, 전부:
 - D1이 폐기된 이유 둘(누출 69.1 %, §2b에서 이미 반증)과 **기존 수치는 하나도 무효가 아니라는 것** — 이 저장소는 Davis도 KIBA도 학습한 적이 없다.
 - KIBA 실격 근거: 융합 점수, JAK2 874칸 중 378칸이 11.90(±0.005), JAK3 919칸 중 404칸.
@@ -402,10 +406,22 @@ Expected: PASS
 - **채점은 하지 않았다**는 것과 그 이유(A-seal), §5d 규칙이 설계 문서에 사전등록된 채 남아 있다는 것.
 - 재현 상태 표에 §17 행을 더하고, 부록에 `python scripts/kinase_audit_seal.py`(동결 훅 때문에 재생성은 `CHEM_ALLOW_ASSET_WRITE=1`로 먼저 지워야 한다는 단서 포함)와 `python scripts/davis_seal_calibration.py`를 더한다.
 
-- [ ] **Step 6: 전체 스위트와 lint**
+- [ ] **Step 6: 전체 스위트와 lint, 그리고 심어진 캐시 격리**
 
 Run: `python -m pytest tests/ -q && ruff check .`
 Expected: 기존 실패 하나(`test_app_smoke.py::test_campaign_mode_opens_a_panel_then_screens_it`, 이 브랜치 이전부터 깨져 있음)와 live PubChem 스킵 하나 외에 전부 통과
+
+그다음 **반드시**: 스위트가 심은 런타임 캐시를 지운다.
+
+```bash
+rm -f data/jak/gap_distribution.npz
+git status --short   # 비어 있어야 한다
+```
+
+스위트는 `data/jak/gap_distribution.npz`에 `gaps` 5개짜리 파일을 남기는데 커밋된 자산은
+6,120개를 담고 있고, `src/funnel.py:61`이 **캐시 우선**으로 읽는다. 돌려놓고 치우지 않으면
+다음 측정이 커밋된 자산 대신 테스트가 심은 5개를 읽는다 — 이 저장소에서 실제로 한 번
+일어날 뻔했던 사고다. 기트가 무시하는 파일이라 커밋으로는 드러나지 않는다.
 
 - [ ] **Step 7: 커밋**
 
