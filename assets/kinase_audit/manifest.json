@@ -1,0 +1,44 @@
+{
+  "commit": "a546a8433a6822e958f36171c4356ad6f414d623",
+  "sha256": {
+    "ligands": "141094d99510a52091d2ea1b05be7c1f66b2c5fcaeeeb261eaf4cbf2128bde6d",
+    "proteins": "187cedeee10cd3b58af915a2861a5ed0c4ff42a2d728f4dea5e0b47e3d75b291",
+    "matrix": "9855c4f234ec6dd18295b0e0cd6ee54214cafa908c6eb1d447b47d454fc0294a"
+  },
+  "columns": {
+    "SRC": "SRC",
+    "p38a": "p38-alpha",
+    "ABL1": "ABL1",
+    "VEGFR2": "VEGFR2",
+    "BTK": "BTK",
+    "AURKA": "AURKA",
+    "MET": "MET",
+    "ALK": "ALK",
+    "PIM1": "PIM1",
+    "GSK3B": "GSK3B",
+    "JAK1": "JAK1(JH1domain-catalytic)",
+    "JAK2": "JAK2(JH1domain-catalytic)",
+    "JAK3": "JAK3(JH1domain-catalytic)"
+  },
+  "assay": "Kd",
+  "floor_nm": 10000.0,
+  "n_rows_per_target": {
+    "SRC": 68,
+    "p38a": 68,
+    "ABL1": 68,
+    "VEGFR2": 68,
+    "BTK": 68,
+    "AURKA": 68,
+    "MET": 68,
+    "ALK": 68,
+    "PIM1": 68,
+    "GSK3B": 68,
+    "JAK1": 68,
+    "JAK2": 68,
+    "JAK3": 68
+  },
+  "n_unparsed": 0,
+  "n_collapsed": 0,
+  "subtraction_rule": "Subtract at scoring time, per model, never here: the seal is all 68 rows undeducted. For a scored model, remove (1) that model's training population \u2014 the union train_JAK1 u JAK2 u JAK3 for the gate, which is one model, and only train_JAK<i> for an isoform regressor \u2014 (2) the gate's presumed negatives (overlap population gate_presumed_negatives) and (3) the gate's positives (gate_positives). Match on the InChIKey skeleton, its first 14 characters: the deployed fingerprint (ECFP4, chirality off) cannot tell enantiomers apart, so the mirror image of a trained molecule is trained. Full-key counts may be reported alongside; scoring is on skeleton. Deducted counts are deliberately absent from this manifest -- nine of these thirteen targets have no model yet, and a count baked in today is the leakage this design exists to avoid.",
+  "code_version": "b84da11"
+}
