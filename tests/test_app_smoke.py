@@ -77,7 +77,12 @@ def test_campaign_mode_opens_a_panel_then_screens_it():
     assert not at.error
     # The campaign card is what this mode exists for: its round history comes from
     # the registry, and the funnel it delegates to lands on its own cost gate.
-    assert any(c.value.startswith("Round history") for c in at.caption)
+    # The registry is gitignored runtime state, so a clean checkout has no rounds
+    # yet and the card says so instead -- either caption proves the card rendered.
+    # Asserting "Round history" alone made this pass only on a machine that had
+    # already run the funnel (STATE.md section 15f) and kept CI red from then on.
+    assert any(c.value.startswith(("Round history", "No rounds recorded yet"))
+               for c in at.caption)
     assert "Run the funnel" in [b.label for b in at.button]
 
     at.button[0].click().run()
