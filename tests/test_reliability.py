@@ -99,7 +99,7 @@ def test_risk_coverage_is_flat_for_a_score_that_knows_nothing():
 
 
 # --- the load-bearing property, against the committed assets ------------------ #
-@pytest.mark.parametrize("isoform", ["JAK1"])
+@pytest.mark.parametrize("isoform", ["JAK1", "JAK2", "JAK3"])
 def test_harness_calibration_never_touches_the_sealed_eval_fold(isoform):
     """Design §4a stop conditions 1 and 2, on the real split.
 
@@ -116,5 +116,27 @@ def test_harness_calibration_never_touches_the_sealed_eval_fold(isoform):
     assert reliability.inchikey_set(fit.proper_train_smiles) & eval_keys == set()
     assert reliability.inchikey_set(fit.cal_smiles) & eval_keys == set()
     assert set(fit.proper_train_smiles) & set(fit.cal_smiles) == set()
-    assert len(fit.pred) == len(fit.residual) == len(fit.nn_sim)
+    n_eval = int((frame["fold"] == "eval").sum())
+    assert len(fit.pred) == len(fit.residual) == len(fit.nn_sim) == n_eval
     assert fit.q > 0
+
+
+def test_deployed_calibration_set_does_overlap_the_sealed_fold():
+    """The opposite property, asserted so it cannot quietly stop being true.
+
+    `scripts/conformal_split_audit.py` measured this overlap at 1 358 molecules. If it
+    ever became zero the deployed half-width could score the fold directly — and this
+    test failing is how that would be noticed.
+    """
+    frame = reliability.isoform_frame(DEFAULT_PANEL, "JAK1")
+    eval_keys = reliability.inchikey_set(frame.loc[frame["fold"] == "eval", "smi"])
+    dep = reliability.inchikey_set(
+        reliability.deployed_calibration_smiles(DEFAULT_PANEL, "JAK1"))
+    assert len(dep & eval_keys) > 0
+
+
+def test_repeated_label_share_finds_a_value_block():
+    y = np.concatenate([np.full(80, 9.26), np.arange(20, dtype=float)])
+    share, head = reliability.repeated_label_share(y, top=1)
+    assert head[0] == (9.26, 80)
+    assert share == pytest.approx(0.8)

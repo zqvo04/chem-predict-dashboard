@@ -62,14 +62,51 @@ def inchikey_set(smiles) -> set[str]:
 
 
 def isoform_frame(panel: PanelSpec, isoform: str) -> pd.DataFrame:
-    """(smi, pchembl, fold) for one isoform: its labels joined to the sealed split.
+    """(smi, pchembl, n_meas, fold) for one isoform: its labels joined to the sealed split.
 
     The inner join is what makes the fold column meaningful per isoform — the split
-    is sealed for the panel, but each isoform has labels for only part of it.
+    is sealed for the panel, but each isoform has labels for only part of it. `n_meas`
+    comes along because it is the label-quality axis the stratification uses (design
+    §11b): a label averaged over several measurements is not the same kind of number
+    as a single reading.
     """
     labels = panel_data.build_isoform_dataset(panel, isoform, use_cache=True)
     split = panel_data.load_eval_split(panel)[["smi", "fold"]]
-    return labels.merge(split, on="smi", how="inner")[["smi", "pchembl", "fold"]]
+    merged = labels.merge(split, on="smi", how="inner")
+    return merged[["smi", "pchembl", "n_meas", "fold"]]
+
+
+def deployed_calibration_smiles(panel: PanelSpec, isoform: str,
+                                seed: int = 0) -> list[str]:
+    """The molecules whose residuals set the **committed** half-width.
+
+    Mirrors `conformal._seed_errors`' two scaffold splits exactly, minus the fit: the
+    split alone names the population, and no model is needed to ask whether it
+    intersects the sealed fold. This is design §3's third intersection — reported, not
+    asserted, because `scripts/conformal_split_audit.py` already measured it as not
+    zero and that is the finding rather than a crash.
+    """
+    data = panel_data.build_isoform_dataset(panel, isoform, use_cache=True)
+    smiles = data["smi"].tolist()
+    _X, mask = morgan_matrix(smiles)
+    kept = [s for s, keep in zip(smiles, mask) if keep]
+    trpool, _test = scaffold_split(kept, test_frac=0.2, seed=seed)
+    ptr_rel, cal_rel = scaffold_split([kept[i] for i in trpool], test_frac=0.25, seed=seed)
+    return [kept[i] for i in trpool[cal_rel]]
+
+
+def repeated_label_share(y: np.ndarray, top: int = 5) -> tuple[float, list[tuple[float, int]]]:
+    """Share of labels sitting in the `top` most repeated values, and those values.
+
+    Design §11c. The evidence store carries documents that give hundreds of molecules
+    the same one or two values — a bin or limit code ingested as an exact measurement.
+    One such block moves an isoform's coverage by several points, so the share is
+    printed beside every number it could move. It is a diagnostic: nothing is filtered
+    on it, because a filter rule chosen after seeing the result is a forking path.
+    """
+    counts = pd.Series(y).value_counts()
+    head = [(float(v), int(n)) for v, n in counts.head(top).items()]
+    return float(sum(n for _v, n in head) / len(y)), head
 
 
 @dataclass

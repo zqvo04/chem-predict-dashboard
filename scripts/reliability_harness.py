@@ -32,13 +32,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from scipy.stats import spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import applicability, conformal, reliability              # noqa: E402
-from src.data import panel_data                                    # noqa: E402
 from src.loop_contract import code_version                         # noqa: E402
 from src.panels import DEFAULT_PANEL, get_panel                    # noqa: E402
 
@@ -54,21 +52,6 @@ def _refuse_dirty() -> None:
             "the working tree is dirty and this run stamps code_version, so its "
             "numbers would name a commit that could not have produced them. Commit "
             "first:\n  " + "\n  ".join(out.splitlines()))
-
-
-def equilibrium_keys(panel, isoform: str) -> set[str]:
-    """InChIKeys with a Ki/Kd record for this isoform, from the evidence store.
-
-    The stratification exists to stop a pooled number being quoted alone: pooling
-    assay types carried a Spearman from 0.330 to 0.797 without a molecule crossing
-    any split (CLAUDE.md §5). It is descriptive — the design pre-registers no
-    hypothesis about which stratum should win.
-    """
-    act = pd.read_parquet(_ROOT / "assets" / "evidence" / "activity.parquet")
-    rows = act[(act["target_chembl_id"] == panel.chembl_ids[isoform])
-               & act["standard_type"].isin(panel_data.EQUILIBRIUM_TYPES)
-               & act["pchembl_value"].notna()]
-    return set(rows["inchikey"])
 
 
 def main() -> int:
@@ -98,6 +81,7 @@ def main() -> int:
         train_smiles = frame.loc[frame["fold"] == "train", "smi"].tolist()
         y_train = frame.loc[frame["fold"] == "train", "pchembl"].to_numpy()
 
+        assert len(fits[0].pred) == n_eval, "predictions do not align with the eval fold"
         eval_keys = reliability.inchikey_set(eval_smiles)
         train_keys = reliability.inchikey_set(fits[0].proper_train_smiles)
         cal_keys = reliability.inchikey_set(fits[0].cal_smiles)
@@ -109,6 +93,24 @@ def main() -> int:
               f"calibration n eval = {leak_cal}  (both must be 0)")
         assert leak_train == 0, "training population touches the sealed fold"
         assert leak_cal == 0, "calibration population touches the sealed fold"
+
+        # the 14-character skeleton as well as the full key (design §4a): the deployed
+        # fingerprint is chirality-blind, so a training molecule's mirror image is a
+        # molecule the model has effectively seen.
+        skel_eval = {k[:14] for k in eval_keys}
+        print(f"  skeleton (14-char) — train n eval = "
+              f"{len({k[:14] for k in train_keys} & skel_eval)} · calibration n eval = "
+              f"{len({k[:14] for k in cal_keys} & skel_eval)}  (chirality-blind "
+              "duplicates; reported, not asserted)")
+
+        # design §3's third intersection: reported, because it is already known not to
+        # be zero — that is why the deployed half-width is not used to score.
+        dep_keys = reliability.inchikey_set(
+            reliability.deployed_calibration_smiles(panel, isoform))
+        print(f"  committed half-width's calibration set n eval fold = "
+              f"{len(dep_keys & eval_keys)} of {len(dep_keys)} "
+              f"(skeleton {len({k[:14] for k in dep_keys} & skel_eval)}) — the reason "
+              "the deployed width is a reference line only")
 
         print(f"  half-width q: harness "
               f"{np.mean([f.q for f in fits]):.4f} ± {np.std([f.q for f in fits]):.4f}"
@@ -189,21 +191,26 @@ def main() -> int:
             print(f"\n  5. deployed AD separation   undefined: "
                   f"{int(out.sum())}/{len(out)} out-of-domain")
 
-        # assay-type stratification — pooled numbers are not quoted alone
-        eq = equilibrium_keys(panel, isoform)
-        keys = [next(iter(reliability.inchikey_set([s])), None) for s in eval_smiles]
-        is_eq = np.array([k in eq for k in keys])
-        print(f"\n  assay stratification (Ki/Kd record present vs not): "
-              f"{int(is_eq.sum())} vs {int((~is_eq).sum())}")
-        for label, sel in (("Ki/Kd present", is_eq), ("IC50/EC50 only", ~is_eq)):
+        # label-quality stratification (design §11b — DEVIATION, exploratory). The
+        # pre-registered "Ki/Kd present" axis never separated label types: the scored
+        # label is a median over all types, so that column split the population, and
+        # the population turned out to be essentially one document.
+        n_meas = frame.loc[frame["fold"] == "eval", "n_meas"].to_numpy()
+        single = n_meas <= 1
+        print(f"\n  label quality (EXPLORATORY, axis changed after seeing a result) — "
+              f"n_meas=1: {int(single.sum())} vs n_meas>=2: {int((~single).sum())}")
+        for label, sel in (("single reading", single), ("median of >=2", ~single)):
             if sel.sum() >= reliability.MIN_BIN:
                 cov = float((fits[0].residual[sel] <= fits[0].q).mean())
                 print(f"     {label:<16} coverage {cov:7.3f}  MAE "
-                      f"{residual[sel].mean():.3f}  AUROC "
-                      f"{reliability.auroc(scores['1 - NN similarity'][sel], flag[sel]):.3f}"
-                      f"  n={int(sel.sum())}")
+                      f"{residual[sel].mean():.3f}  n={int(sel.sum())}")
             else:
                 print(f"     {label:<16} insufficient (n={int(sel.sum())})")
+
+        # label blocks (design §11c) — printed, never filtered on
+        share, head = reliability.repeated_label_share(y_eval)
+        print(f"  label blocks: the 5 most repeated label values hold {share:.1%} of "
+              f"this fold — {', '.join(f'{v:.2f}x{n}' for v, n in head)}")
 
     print(f"\n{'=' * 78}\nnothing was written. The deployed half-widths were printed as "
           "reference lines and never used to score.")
