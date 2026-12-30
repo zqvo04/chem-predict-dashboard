@@ -180,7 +180,7 @@ def _isoform(panel, isoform: str) -> None:
               f"{(f'{rc[0][1]:.3f}' if rc else 'undefined'):>15}"
               f"{cand.realised_rejection_rate(sc, BUDGET):>10.3f}")
     print(f"  base rate {base:.3f} is the AP of a score that ranks nothing; "
-          f"{' and '.join(cand.IDENTICAL_RANKERS)} are one ranker (§5a note).")
+          f"{' and '.join(IDENTICAL_RANKERS)} are one ranker (§5a note).")
 
     print("\n  risk-coverage on the pre-registered 10 % grid (§5c), kept MAE:")
     print(f"    {'candidate':<26}" + "".join(f"{r:>9.0%}" for r in REPORT_RATES))
