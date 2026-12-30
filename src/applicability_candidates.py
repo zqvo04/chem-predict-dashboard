@@ -22,10 +22,30 @@ Two rules shape this module:
 """
 from __future__ import annotations
 
+import numpy as np
+from rdkit.DataStructs import BulkTanimotoSimilarity
+from sklearn.decomposition import PCA
 
+from . import applicability
 from .models.scaffold_split import scaffold_split
 
 CAL_SPLIT_FRAC = 0.5      # design §3a: half sets q, half sets thresholds
+K_NEIGHBOURS = 5          # design §5a: one seat above the current rule's k = 1
+PCA_COMPONENTS = 50       # design §5a: 2048 bits have no invertible covariance at n < p
+
+#: The eight candidates, in the design's order (§5a). Every one is oriented so that
+#: **larger means more uncertain** — similarity-shaped scores enter as `1 - x`.
+#: Without that, a comparison at a matched rejection rate compares nothing.
+CANDIDATES = (
+    "nn_distance",               # 1  the current signal: 1 - max Tanimoto
+    "leverage_descriptor",       # 2  hat value over the 7 physchem descriptors
+    "ensemble_std",              # 3  spread of five models fitted on proper-train
+    "quantile_width",            # 4  constant per isoform — see quantile_width_score
+    "knn_density",               # 5  inverse of the summed top-k similarity
+    "topk_mean_distance",        # 6  1 - mean of the top-k similarities
+    "neighbour_label_variance",  # 7  sd of the top-k neighbours' labels
+    "leverage_fingerprint",      # 8  hat value in PCA space of the fingerprint
+)
 
 
 def split_calibration(cal_smiles: list[str],
@@ -40,3 +60,136 @@ def split_calibration(cal_smiles: list[str],
     unique = list(dict.fromkeys(cal_smiles))
     q_idx, dev_idx = scaffold_split(unique, test_frac=CAL_SPLIT_FRAC, seed=seed)
     return [unique[i] for i in q_idx], [unique[i] for i in dev_idx]
+
+
+def _top_similarities(query: list[str], reference: list[str], k: int) -> np.ndarray:
+    """(n_query, k') matrix of each query's k' highest Tanimoto similarities.
+
+    k' is `min(k, len(reference))`: a reference smaller than k is a real case on a
+    small isoform, and it narrows rather than raising. An unparseable query gets a
+    row of zeros — maximally far from everything, which is the honest reading of a
+    molecule the fingerprint cannot see.
+    """
+    ref_fps = [fp for fp in applicability._bitvects(reference) if fp is not None]
+    width = max(1, min(k, len(ref_fps)))
+    rows = []
+    for fp in applicability._bitvects(query):
+        if fp is None or not ref_fps:
+            rows.append(np.zeros(width))
+            continue
+        sims = np.sort(np.asarray(BulkTanimotoSimilarity(fp, ref_fps)))[::-1]
+        rows.append(sims[:width])
+    return np.vstack(rows)
+
+
+def topk_mean_similarity(query: list[str], reference: list[str],
+                         k: int = K_NEIGHBOURS) -> np.ndarray:
+    """Mean of each query's top-k Tanimoto similarities.
+
+    The current rule is the single maximum, so one lucky neighbour decides it. This
+    is the seat directly above that, and k is fixed at 5 by the design rather than
+    tried at several values.
+    """
+    return _top_similarities(query, reference, k).mean(axis=1)
+
+
+def knn_density(query: list[str], reference: list[str],
+                k: int = K_NEIGHBOURS) -> np.ndarray:
+    """Inverse of the summed top-k similarity: sparse neighbourhood = large score.
+
+    A query with no similarity at all would divide by zero; those rows take the
+    largest finite value in the batch instead, which keeps them ranked last without
+    putting an infinity into a quantile.
+    """
+    total = _top_similarities(query, reference, k).sum(axis=1)
+    out = np.divide(1.0, total, out=np.full(len(total), np.nan), where=total > 0)
+    if np.isnan(out).any():
+        finite = out[~np.isnan(out)]
+        out[np.isnan(out)] = finite.max() if finite.size else 1.0
+    return out
+
+
+def neighbour_label_variance(query: list[str], reference: list[str],
+                             ref_labels: np.ndarray,
+                             k: int = K_NEIGHBOURS) -> np.ndarray:
+    """Standard deviation of the top-k neighbours' labels.
+
+    Asks a different question from every other candidate: not "is this molecule far
+    from training" but "do the molecules nearest it disagree with each other". Where
+    they disagree, the uncertainty is in the data rather than in the extrapolation.
+
+    `ddof=0`, so a single neighbour gives 0.0 rather than NaN — and so does a block
+    of identical labels, which is the case STATE §18g warns this candidate can win on.
+    """
+    ref_fps = applicability._bitvects(reference)
+    keep = [i for i, fp in enumerate(ref_fps) if fp is not None]
+    fps = [ref_fps[i] for i in keep]
+    labels = np.asarray(ref_labels, dtype=float)[keep]
+    width = max(1, min(k, len(fps)))
+    out = np.zeros(len(query))
+    for i, fp in enumerate(applicability._bitvects(query)):
+        if fp is None or not fps:
+            continue
+        order = np.argsort(np.asarray(BulkTanimotoSimilarity(fp, fps)))[::-1][:width]
+        out[i] = float(np.std(labels[order]))
+    return out
+
+
+def fingerprint_leverage(X_query: np.ndarray, X_reference: np.ndarray,
+                         n_components: int = PCA_COMPONENTS) -> tuple[np.ndarray, int]:
+    """Hat values in PCA space of the fingerprint the model actually uses.
+
+    The shipped leverage lives in seven physchem descriptors, which the regressor
+    never sees. This is the same statistic in the 2048-bit space it does see,
+    reduced to `n_components` because 2048 bits have no invertible covariance at
+    n < p. The PCA is fitted on the reference only. Returns the hat values and the
+    component count actually used, which narrows when the reference is small.
+    """
+    used = int(min(n_components, *X_reference.shape))
+    pca = PCA(n_components=used, random_state=0).fit(np.asarray(X_reference, dtype=float))
+    h, _threshold = applicability.leverage(
+        pca.transform(np.asarray(X_query, dtype=float)),
+        pca.transform(np.asarray(X_reference, dtype=float)))
+    return h, used
+
+
+def quantile_width_score(n: int, q: float) -> np.ndarray:
+    """Candidate 4: the conformal half-width, which is one value for the isoform.
+
+    Kept as a candidate because the design pre-registered it, and reported as what
+    it is: split conformal's width does not vary by molecule, so it cannot rank one
+    against another. The emptiness of this seat is the measured argument for doing
+    R3 (CQR, Mondrian) before expecting an interval width to carry information.
+    """
+    return np.full(n, float(q))
+
+
+def score_candidates(query: list[str], reference: list[str], ref_labels: np.ndarray,
+                     models: list, X_query: np.ndarray, X_reference: np.ndarray,
+                     q: float, k: int = K_NEIGHBOURS,
+                     n_components: int = PCA_COMPONENTS) -> dict[str, np.ndarray]:
+    """All eight scores for one isoform, every one oriented as "larger = less certain".
+
+    `reference` is seed 0's proper-train and `models` are models fitted on subsets of
+    it (design §5a-1). Handing in the whole train fold would make every development
+    molecule its own nearest neighbour, collapsing four of the eight; handing in the
+    five `conformal.SEEDS` models would deflate candidate 3, because four of them
+    fitted the development half.
+    """
+    nn_sim = applicability.tanimoto_nn_similarity(query, reference)
+    h_desc, _ = applicability.leverage(applicability._descriptors(query),
+                                       applicability._descriptors(reference))
+    h_fp, _used = fingerprint_leverage(X_query, X_reference, n_components)
+    preds = np.vstack([m.predict(X_query) for m in models]) if models else None
+    return {
+        "nn_distance": 1.0 - nn_sim,
+        "leverage_descriptor": h_desc,
+        "ensemble_std": (preds.std(axis=0) if preds is not None
+                         else np.zeros(len(query))),
+        "quantile_width": quantile_width_score(len(query), q),
+        "knn_density": knn_density(query, reference, k),
+        "topk_mean_distance": 1.0 - topk_mean_similarity(query, reference, k),
+        "neighbour_label_variance": neighbour_label_variance(query, reference,
+                                                             ref_labels, k),
+        "leverage_fingerprint": h_fp,
+    }
