@@ -45,3 +45,33 @@ def test_keeping_the_calibration_residuals_does_not_move_q():
     assert fit.q == conformal.conformal_quantile(
         fit.cal_residual, conformal.DEFAULT_ALPHA)
     assert np.all(fit.cal_residual >= 0)
+
+
+def test_window_quantile_returns_nan_below_the_floor():
+    """Review Focus 1: a thin window is 측정 불가, never a fallback to W0's q."""
+    frame = reliability.isoform_frame(DEFAULT_PANEL, "JAK1")
+    fit = reliability.fit_seed(frame, seed=0)
+    q, n = reliability.window_quantile(fit, 1900, 1901)      # no molecule is this old
+    assert n == 0
+    assert np.isnan(q)
+    assert reliability.MIN_CAL == 100
+
+
+@pytest.mark.parametrize("isoform", ["JAK1", "JAK2", "JAK3"])
+def test_the_full_quarter_window_reproduces_r1s_half_width(isoform):
+    """Review Focus 4: W0 is the baseline arm and must be R1's own number."""
+    frame = reliability.isoform_frame(DEFAULT_PANEL, isoform)
+    fit = reliability.fit_seed(frame, seed=0)
+    q, n = reliability.window_quantile(fit, 0, 2020)
+    assert n == len(fit.cal_residual)
+    assert q == pytest.approx(fit.q)
+
+
+@pytest.mark.parametrize("seed", list(conformal.SEEDS))
+def test_calibration_quarter_is_scaffold_disjoint_from_proper_train(seed):
+    """Design §3c's load-bearing property: approach C keeps this at 0, A broke it."""
+    from src.models.scaffold_split import _scaffold
+    frame = reliability.isoform_frame(DEFAULT_PANEL, "JAK3")
+    fit = reliability.fit_seed(frame, seed=seed)
+    ptr = {_scaffold(s) for s in fit.proper_train_smiles}
+    assert [s for s in fit.cal_smiles if _scaffold(s) in ptr] == []

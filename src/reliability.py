@@ -58,6 +58,8 @@ CAL_FRAC = 0.25           # conformal.calibrate_gap's split, reused rather than 
 # other pre-registered constants rather than in the script that reads them.
 WINDOWS = (("<=2016", 0, 2016), ("2017-18", 2017, 2018), ("2019-20", 2019, 2020))
 
+MIN_CAL = 100             # R3-0 design §4g.3: the floor below which a window is 측정 불가
+
 
 def inchikey_set(smiles) -> set[str]:
     """InChIKeys for an iterable of SMILES — identity is never the SMILES (CLAUDE.md §5)."""
@@ -192,6 +194,30 @@ def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
         cal_smiles=[smi_tr[i] for i in cal],
         proper_train_smiles=proper_train_smiles, model=model,
         cal_residual=cal_res, cal_years=year_tr[cal])
+
+
+def window_quantile(fit: SeedFit, lo: int, hi: int,
+                    min_n: int = MIN_CAL) -> tuple[float, int]:
+    """The conformal half-width from one year window of `fit`'s calibration quarter.
+
+    Returns `(q, n)`. `n` is how many calibration residuals fall in `[lo, hi]`; `q` is
+    `nan` when `n < min_n`, which is R3-0's 측정 불가 (design §4g.3) and never a fallback
+    to the full quarter's half-width — a window reported with somebody else's `q` would
+    read as a window that was measured.
+
+    The floor is 100, not `MIN_BIN`. `MIN_BIN` is a per-bin *coverage* threshold, and 15
+    residuals cannot support a 0.90 quantile at all: `conformal_quantile` needs
+    `ceil((n+1)(1-alpha)) <= n`, so the hard floor is `1/alpha - 1 = 9`. 100 is the
+    operational floor above it, chosen before the measurement and not from its result.
+
+    `lo` and `hi` are inclusive, matching `WINDOWS`.
+    """
+    sel = (fit.cal_years >= lo) & (fit.cal_years <= hi)
+    n = int(sel.sum())
+    if n < min_n:
+        return float("nan"), n
+    return conformal.conformal_quantile(
+        fit.cal_residual[sel], conformal.DEFAULT_ALPHA), n
 
 
 def binned_coverage(residual: np.ndarray, nn_sim: np.ndarray, q: float | np.ndarray
