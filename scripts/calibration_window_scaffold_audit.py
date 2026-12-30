@@ -81,23 +81,34 @@ def _refuse_asset_shadow(panel) -> None:
             "run reads the sealed copy:\n  " + "\n  ".join(str(p) for p in present))
 
 
+def _train_frame(panel, isoform: str):
+    """This isoform's train-fold rows, with the year each molecule first appears.
+
+    `reliability.isoform_frame` carries `year_first` itself since R3-0's Task 1; merging
+    the split's copy in again made pandas suffix both to `year_first_x`/`year_first_y`
+    and every line below raised. Kept as its own function so a test can run it without
+    running the whole audit.
+    """
+    frame = reliability.isoform_frame(panel, isoform)
+    train = frame[frame["fold"] == "train"].reset_index(drop=True)
+    assert not (train["year_first"] > panel_data.EVAL_TIME_CUT).any(), \
+        "a train-fold row is dated after the time cut"
+    assert train["year_first"].notna().all(), "a train-fold row has no year"
+    return train
+
+
 def main() -> int:
     panel = get_panel(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PANEL
     _refuse_dirty()
     _refuse_asset_shadow(panel)
 
-    split = panel_data.load_eval_split(panel)[["smi", "year_first"]]
     print(f"panel {panel.name} · alpha={conformal.DEFAULT_ALPHA} · "
           f"code_version={code_version()}", flush=True)
     print("TRAIN FOLD ONLY — the sealed eval fold is not scored (design §3a). q_all is "
           "what A1 would use, q_disjoint what A2 would use.\n", flush=True)
 
     for isoform in panel.isoforms:
-        frame = reliability.isoform_frame(panel, isoform).merge(split, on="smi", how="left")
-        train = frame[frame["fold"] == "train"].reset_index(drop=True)
-        assert not (train["year_first"] > panel_data.EVAL_TIME_CUT).any(), \
-            "a train-fold row is dated after the time cut"
-        assert train["year_first"].notna().all(), "a train-fold row has no year"
+        train = _train_frame(panel, isoform)
 
         X, mask = morgan_matrix(train["smi"].tolist())
         y = train["pchembl"].to_numpy()[mask]

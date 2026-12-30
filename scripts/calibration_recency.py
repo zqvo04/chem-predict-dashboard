@@ -72,9 +72,35 @@ def _refuse_asset_shadow(panel) -> None:
             "run reads the sealed copy:\n  " + "\n  ".join(str(p) for p in present))
 
 
+def _refuse_unsealed_assets(panel) -> None:
+    """Design §5 deliverable 3's other half: every input must resolve under `assets/`.
+
+    Refusing a `data/` shadow is not enough. If a sealed parquet were simply absent,
+    `panel_data._cached` returns None and `build_isoform_dataset` fetches from ChEMBL and
+    writes under `data/` — the network path the design says to stop at, taken silently,
+    while the run still stamps `code_version` and scores the sealed fold against a
+    freshly-fetched training set.
+    """
+    wanted = [f"{iso}.parquet" for iso in panel.isoforms] + ["eval_split.parquet"]
+    missing = [n for n in wanted if not (panel.data_bundled / n).exists()]
+    if missing:
+        raise SystemExit(
+            "a sealed input does not resolve under assets/; this run must read the "
+            "committed copy and must not fetch:\n  "
+            + "\n  ".join(str(panel.data_bundled / n) for n in missing))
+
+
 def _ms(values) -> str:
+    """Mean ± sd over seeds, or 측정 불가 if ANY seed is missing.
+
+    Averaging over the seeds that happened to clear the floor would report a number
+    whose population is "three of five splits", with the omission visible only in the
+    per-seed n list. §4g.3 asks for an absence there, and an absence is what this gives.
+    """
     v = np.asarray(values, dtype=float)
-    return "nan" if np.isnan(v).all() else f"{np.nanmean(v):.4f} ± {np.nanstd(v):.4f}"
+    if np.isnan(v).any():
+        return f"측정 불가 ({int((~np.isnan(v)).sum())}/{len(v)} seeds over the floor)"
+    return f"{np.mean(v):.4f} ± {np.std(v):.4f}"
 
 
 def _paired_ci(arm, base, pct=(5, 95)) -> tuple[float, float]:
@@ -135,6 +161,7 @@ def main() -> int:
     panel = get_panel(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PANEL
     _refuse_dirty()
     _refuse_asset_shadow(panel)
+    _refuse_unsealed_assets(panel)
     arms = _arms()
 
     print(f"panel {panel.name} · alpha={conformal.DEFAULT_ALPHA} · "
@@ -178,6 +205,7 @@ def main() -> int:
             eval_smiles, train_rows["smi"].tolist())
 
         cov, qs, ns, cal_share = (defaultdict(list) for _ in range(4))
+        unmeasured: set[str] = set()      # any arm thin on ANY seed (design §4g.3)
         covered_by_seed: dict[int, dict[str, np.ndarray]] = {}
         per_seed_bins_a, per_seed_bins_b = defaultdict(list), defaultdict(list)
         seed0 = {}
@@ -203,6 +231,7 @@ def main() -> int:
                 ns[name].append(n)
                 qs[name].append(q)
                 if np.isnan(q):
+                    unmeasured.add(name)
                     cov[name].append(float("nan"))
                     covered_by_seed[seed][name] = np.zeros(n_eval, dtype=bool)
                     cal_share[name].append(float("nan"))
@@ -311,6 +340,10 @@ def main() -> int:
         print(f"    {'arm':<14} {'by molecule':<26} by Murcko cluster  "
               "(the cluster width is the honest one: label blocks, §3b④)", flush=True)
         for name, _lo, _hi in arms:
+            if name in unmeasured:
+                print(f"    {name:<14} 측정 불가 — no interval is printed for an arm "
+                      f"that has no half-width", flush=True)
+                continue
             m = np.percentile(mol_draws[name], [5, 95])
             c = np.percentile(clu_draws[name], [5, 95])
             print(f"    {name:<14} [{m[0]:.4f}, {m[1]:.4f}]{'':<8} "
@@ -319,6 +352,9 @@ def main() -> int:
               "paired draws (§4d.1). The per-arm intervals above must NOT be read as a "
               "difference test: the arms score the same rows.", flush=True)
         for name, _lo, _hi in arms[1:]:
+            if name in unmeasured or "W0 all" in unmeasured:
+                print(f"    {name} − W0 all : 측정 불가", flush=True)
+                continue
             ml, mh = _paired_ci(mol_draws[name], mol_draws["W0 all"])
             cl, ch = _paired_ci(clu_draws[name], clu_draws["W0 all"])
             print(f"    {name} − W0 all : by molecule [{ml:+.4f}, {mh:+.4f}] · "

@@ -77,18 +77,37 @@ def test_calibration_quarter_is_scaffold_disjoint_from_proper_train(seed):
     assert [s for s in fit.cal_smiles if _scaffold(s) in ptr] == []
 
 
-def test_script_refuses_a_cache_that_shadows_a_committed_asset():
-    """Review Focus 3: data/jak/ wins over assets/jak/ and asset_freeze cannot see it."""
+def test_script_refuses_a_cache_that_shadows_a_committed_asset(tmp_path):
+    """Review Focus 3: data/jak/ wins over assets/jak/ and asset_freeze cannot see it.
+
+    The shadow is planted under tmp_path, never under the repository's own data/jak/.
+    `load_eval_split` is uncached and `panel_data._cached` prefers data/jak/, so a file
+    planted there is read by every other xdist worker that loads the split for as long
+    as it exists — a cross-worker failure that does not reproduce on re-run.
+    """
+    import dataclasses
     import scripts.calibration_recency as cr
-    panel = DEFAULT_PANEL
+    panel = dataclasses.replace(DEFAULT_PANEL, root=tmp_path)
     shadow = panel.data_cache / "eval_split.parquet"
     shadow.parent.mkdir(parents=True, exist_ok=True)
     shadow.write_bytes(b"not a parquet")
-    try:
-        with pytest.raises(SystemExit, match="shadow"):
-            cr._refuse_asset_shadow(panel)
-    finally:
-        shadow.unlink()
+    with pytest.raises(SystemExit, match="shadow"):
+        cr._refuse_asset_shadow(panel)
+
+
+def test_script_refuses_when_a_sealed_asset_does_not_resolve_under_assets(tmp_path):
+    """Design §5 deliverable 3's other half, which `_refuse_asset_shadow` did not do.
+
+    If a sealed parquet were absent, `_cached` returns None and `build_isoform_dataset`
+    fetches from ChEMBL and writes under data/, which is the network path the design says
+    to stop at — reached silently, while the run still stamps code_version.
+    """
+    import dataclasses
+    import scripts.calibration_recency as cr
+    panel = dataclasses.replace(DEFAULT_PANEL, root=tmp_path)
+    with pytest.raises(SystemExit, match="does not resolve"):
+        cr._refuse_unsealed_assets(panel)
+    cr._refuse_unsealed_assets(DEFAULT_PANEL)        # the real panel must pass
 
 
 def test_thin_bins_surface_as_nan_with_their_n():
@@ -168,3 +187,22 @@ def test_cal_years_are_aligned_with_cal_smiles(isoform):
     by_smiles = dict(zip(frame["smi"], frame["year_first"]))
     expected = np.array([by_smiles[s] for s in fit.cal_smiles])
     assert np.array_equal(fit.cal_years, expected)
+
+
+@pytest.mark.parametrize("isoform", ["JAK1", "JAK2", "JAK3"])
+def test_the_scaffold_audit_script_still_builds_its_train_frame(isoform):
+    """Task 1 added `year_first` to isoform_frame and broke this script's own merge.
+
+    STATE's reproduction table marks `calibration_window_scaffold_audit.py` ✅ for §3b.
+    A reader who runs it got a KeyError on the line after the merge, because pandas
+    suffixed the colliding column to year_first_x / year_first_y. This repository's
+    claim is that a reader can name the population, the seal and the script without
+    asking, so a ✅ script that raises is the one failure it cannot survive.
+    """
+    import scripts.calibration_window_scaffold_audit as audit
+    train = audit._train_frame(DEFAULT_PANEL, isoform)
+    assert "year_first" in train.columns
+    assert "year_first_x" not in train.columns
+    assert train["year_first"].notna().all()
+    assert (train["year_first"] <= 2020).all()
+    assert (train["fold"] == "train").all()
