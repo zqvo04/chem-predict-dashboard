@@ -227,7 +227,6 @@ def _isoform(panel, isoform: str) -> None:
     elif "neighbour_label_variance" not in reached:
         print("    both flags silent: the primary rule and the 20 % budget agree, and "
               "candidate 7 did not reach.")
-    return {name: reached.get(name) for name in cand.CANDIDATES}
 
     print("\n  §6 — the deployed rule's two FORMULAS on a rebuilt reference, on the")
     print("       SEALED eval fold. Not the deployed rule: see the threshold line below.")
@@ -268,6 +267,7 @@ def _isoform(panel, isoform: str) -> None:
           f"{float(ev_res[tan_ok & lev_ok].mean()):.3f} "
           f"({100 * (1 - float(ev_res[tan_ok & lev_ok].mean()) / marginal):+.1f} %) "
           f"for rejecting {100 * (1 - (tan_ok & lev_ok).mean()):.1f} %")
+    return {name: reached.get(name) for name in cand.CANDIDATES}
 
 
 def main() -> int:
