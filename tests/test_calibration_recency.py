@@ -75,3 +75,28 @@ def test_calibration_quarter_is_scaffold_disjoint_from_proper_train(seed):
     fit = reliability.fit_seed(frame, seed=seed)
     ptr = {_scaffold(s) for s in fit.proper_train_smiles}
     assert [s for s in fit.cal_smiles if _scaffold(s) in ptr] == []
+
+
+def test_script_refuses_a_cache_that_shadows_a_committed_asset():
+    """Review Focus 3: data/jak/ wins over assets/jak/ and asset_freeze cannot see it."""
+    import scripts.calibration_recency as cr
+    panel = DEFAULT_PANEL
+    shadow = panel.data_cache / "eval_split.parquet"
+    shadow.parent.mkdir(parents=True, exist_ok=True)
+    shadow.write_bytes(b"not a parquet")
+    try:
+        with pytest.raises(SystemExit, match="shadow"):
+            cr._refuse_asset_shadow(panel)
+    finally:
+        shadow.unlink()
+
+
+def test_thin_bins_surface_as_nan_with_their_n():
+    """Review Focus 5: an omitted bin reads as a bin that passed."""
+    residual = np.zeros(20)
+    nn_sim = np.full(20, 0.40)              # every molecule in one bin
+    out = reliability.binned_coverage(residual, nn_sim, 1.0)
+    thin = [(cov, n) for (lo, _hi), (cov, n) in out.items() if n < reliability.MIN_BIN]
+    assert thin, "expected at least one bin below MIN_BIN"
+    assert all(np.isnan(cov) for cov, _n in thin)
+    assert len(out) == len(conformal.SIM_BUCKETS)
