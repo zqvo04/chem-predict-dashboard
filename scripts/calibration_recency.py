@@ -30,7 +30,6 @@ committed asset — `asset_freeze` cannot see that path.
 """
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from collections import defaultdict
@@ -79,10 +78,14 @@ def _ms(values) -> str:
 
 
 def _deployed_q(panel, isoform: str) -> float:
-    path = conformal.bundled_quantiles(panel)
-    if not path.exists():
-        return float("nan")
-    return float(json.loads(path.read_text()).get(isoform, {}).get("q", float("nan")))
+    """The committed deploy-time half-width, for §4f's reference line.
+
+    Goes through `conformal._bundled_quantile` rather than re-parsing the file: the key
+    is `"{isoform}|alpha={alpha}|seed={seed}"`, and a second copy of that format here is
+    a second thing to keep in step — the first copy of it printed nan.
+    """
+    q = conformal._bundled_quantile(panel, isoform, conformal.DEFAULT_ALPHA, 0)
+    return float("nan") if q is None else q
 
 
 def _arms() -> list[tuple[str, int, int]]:

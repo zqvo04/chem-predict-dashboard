@@ -100,3 +100,18 @@ def test_thin_bins_surface_as_nan_with_their_n():
     assert thin, "expected at least one bin below MIN_BIN"
     assert all(np.isnan(cov) for cov, _n in thin)
     assert len(out) == len(conformal.SIM_BUCKETS)
+
+
+@pytest.mark.parametrize("isoform,expected", [
+    ("JAK1", 1.0553125509252066),
+    ("JAK2", 1.2003274376004507),
+    ("JAK3", 1.2087874647850123),
+])
+def test_deployed_reference_line_reads_the_committed_half_width(isoform, expected):
+    """§4f's reference line was printing nan: the key is isoform|alpha=..|seed=..
+
+    The values are STATE §18b's deployed q. A reference line that silently reads nan
+    is worse than no reference line, because the table still has a row for it.
+    """
+    import scripts.calibration_recency as cr
+    assert cr._deployed_q(DEFAULT_PANEL, isoform) == pytest.approx(expected)
