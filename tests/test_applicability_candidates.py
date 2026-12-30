@@ -12,7 +12,7 @@ and would have returned "0 % rejection" for every candidate.
 from __future__ import annotations
 
 import numpy as np
-
+import pytest
 
 from src import applicability_candidates as candidates
 from src.models.scaffold_split import _scaffold
@@ -67,3 +67,67 @@ def test_every_candidate_points_the_same_way():
         "nn_distance", "leverage_descriptor", "ensemble_std", "quantile_width",
         "knn_density", "topk_mean_distance", "neighbour_label_variance",
         "leverage_fingerprint"}
+
+
+def test_risk_coverage_is_none_when_every_score_ties():
+    """Review Focus 2: candidate 4 is a constant; its curve is undefined."""
+    assert candidates.risk_coverage_at(np.full(20, 1.2), np.arange(20.0), [0.0, 0.1]) is None
+
+
+def test_quantile_width_candidate_is_constant_per_isoform():
+    """Spec §5a: assert the emptiness rather than discover it later."""
+    width = candidates.quantile_width_score(n=30, q=1.2)
+    assert np.unique(width).size == 1
+    assert width.shape == (30,)
+
+
+def test_minimum_rejection_rate_returns_none_when_no_bucket_can_reach_nominal():
+    """Review Focus 1: no amount of rejection fixes an interval that always misses."""
+    rng = np.random.default_rng(0)
+    nn_sim = rng.uniform(0, 1, 60)
+    residual = np.full(60, 9.0)                      # every interval misses
+    assert candidates.minimum_rejection_rate(rng.uniform(0, 1, 60), residual,
+                                             nn_sim, q=1.0) is None
+
+
+def test_minimum_rejection_rate_finds_the_smallest_rate_that_works():
+    nn_sim = np.full(40, 0.70)                       # one populated bucket, n = 40
+    residual = np.concatenate([np.zeros(32), np.full(8, 9.0)])
+    score = np.arange(40, dtype=float)               # a perfect, tie-free score
+    # 0.15 drops 6 of the 8 misses, which already carries the bucket to 0.941.
+    assert candidates.minimum_rejection_rate(score, residual, nn_sim,
+                                             q=1.0) == pytest.approx(0.15)
+
+
+def test_a_tied_score_rejects_more_than_the_budget_asked_for():
+    """Comparing candidates needs the realised rate, not the requested one.
+
+    A score with few distinct values lands its quantile on a tie, so a 5 % budget
+    can remove 20 %. Reporting the request would compare candidates at budgets
+    they did not actually spend.
+    """
+    score = np.concatenate([np.zeros(32), np.full(8, 9.0)])
+    assert candidates.realised_rejection_rate(score, 0.05) == pytest.approx(0.20)
+    assert candidates.realised_rejection_rate(np.arange(40, dtype=float),
+                                              0.05) == pytest.approx(0.05)
+
+
+def test_a_bucket_thinned_by_rejection_counts_as_unreached():
+    """Design §5d.1: dropping it would favour whichever candidate tracks the axis.
+
+    Bucket (0.45, 0.6) starts at 16 and the score rejects only from it, so by 20 %
+    rejection it holds 8. Its own coverage is perfect, so counting it as reached
+    would hand this candidate the operating point its rejection destroyed.
+    """
+    nn_sim = np.concatenate([np.full(16, 0.50), np.full(30, 0.70)])
+    residual = np.zeros(46)
+    score = np.concatenate([np.arange(16, dtype=float) + 100.0, np.zeros(30)])
+    assert candidates.minimum_rejection_rate(score, residual, nn_sim, q=1.0) == 0.0
+    thinned = candidates.minimum_rejection_rate(score, residual, nn_sim, q=1.0,
+                                                floor=0.20)
+    assert thinned is None
+
+
+def test_threshold_at_rate_is_scale_free():
+    score = np.arange(100.0)
+    assert candidates.kept_mask(score, candidates.threshold_at_rate(score, 0.20)).sum() == 80

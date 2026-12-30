@@ -26,7 +26,7 @@ import numpy as np
 from rdkit.DataStructs import BulkTanimotoSimilarity
 from sklearn.decomposition import PCA
 
-from . import applicability
+from . import applicability, reliability
 from .models.scaffold_split import scaffold_split
 
 CAL_SPLIT_FRAC = 0.5      # design §3a: half sets q, half sets thresholds
@@ -193,3 +193,92 @@ def score_candidates(query: list[str], reference: list[str], ref_labels: np.ndar
                                                              ref_labels, k),
         "leverage_fingerprint": h_fp,
     }
+
+
+def threshold_at_rate(score: np.ndarray, rate: float) -> float:
+    """The score above which `rate` of the population is rejected.
+
+    A quantile, so the candidates are compared on equal rejection budgets rather
+    than on thresholds whose units differ. `rate <= 0` returns infinity, which
+    keeps every molecule including those tied at the maximum.
+    """
+    if rate <= 0:
+        return float("inf")
+    return float(np.quantile(np.asarray(score, dtype=float), 1.0 - rate))
+
+
+def kept_mask(score: np.ndarray, threshold: float) -> np.ndarray:
+    """Which molecules survive the threshold (strictly below it)."""
+    return np.asarray(score, dtype=float) < threshold
+
+
+def risk_coverage_at(score: np.ndarray, residual: np.ndarray,
+                     rates) -> list[tuple[float, float, int]] | None:
+    """`[(rate, kept MAE, n kept)]`, or None when the score cannot rank anything.
+
+    None is candidate 4's answer: one value for the whole isoform orders no pair of
+    molecules, so there is no curve to draw. Returning a flat line instead would
+    read as a score that ranks and happens not to help.
+    """
+    score = np.asarray(score, dtype=float)
+    if np.unique(score).size <= 1:
+        return None
+    residual = np.asarray(residual, dtype=float)
+    out = []
+    for rate in rates:
+        keep = kept_mask(score, threshold_at_rate(score, rate))
+        n = int(keep.sum())
+        out.append((float(rate), float(residual[keep].mean()) if n else float("nan"), n))
+    return out
+
+
+def minimum_rejection_rate(score: np.ndarray, residual: np.ndarray, nn_sim: np.ndarray,
+                           q: float, nominal: float = 0.90, cap: float = 0.50,
+                           grid: float = 0.05, floor: float = 0.0) -> float | None:
+    """Smallest rejection rate at which every populated bucket reaches `nominal`.
+
+    The design's primary operating-point rule (§5d.1). Returns None when no rate up
+    to `cap` gets there — which STATE §18b makes the likely answer, and which is a
+    measured result ("not recoverable by rejection"), not a failure to compute.
+
+    Two rules about buckets, and the difference matters:
+
+    * A bucket that **held at least `MIN_BIN` molecules before any rejection** and
+      thins below it afterwards counts as **unreached**. Dropping it would
+      structurally favour whichever candidate correlates with the bucket axis — and
+      candidate 1 *is* that axis, so the favour would go to the incumbent.
+    * A bucket that was **already thin or empty** is not in scope. It was never
+      measurable on this population, which is a fact about the population rather
+      than about the candidate, and holding it against every candidate equally
+      would make the rule unreachable by construction.
+    """
+    score = np.asarray(score, dtype=float)
+    residual = np.asarray(residual, dtype=float)
+    nn_sim = np.asarray(nn_sim, dtype=float)
+    in_scope = [b for b, (_cov, n) in
+                reliability.binned_coverage(residual, nn_sim, q).items()
+                if n >= reliability.MIN_BIN]
+    if not in_scope:
+        return None
+    rate = max(0.0, floor)
+    while rate <= cap + 1e-9:
+        keep = kept_mask(score, threshold_at_rate(score, rate))
+        covered = reliability.binned_coverage(residual[keep], nn_sim[keep], q)
+        if all(covered[b][1] >= reliability.MIN_BIN and covered[b][0] >= nominal
+               for b in in_scope):
+            return round(rate, 10)
+        rate += grid
+    return None
+
+
+def realised_rejection_rate(score: np.ndarray, rate: float) -> float:
+    """The fraction actually rejected at `rate`, which ties can push above it.
+
+    A score with few distinct values lands its quantile on a tie and rejects every
+    molecule sharing that value, so a 5 % budget can remove 20 %. The audit reports
+    this rather than the requested rate: comparing candidates at budgets they did
+    not spend compares nothing, and candidate 4 is the extreme case — one value for
+    the isoform rejects all or nothing.
+    """
+    score = np.asarray(score, dtype=float)
+    return float(1.0 - kept_mask(score, threshold_at_rate(score, rate)).mean())
