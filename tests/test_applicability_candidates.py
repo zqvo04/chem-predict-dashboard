@@ -206,3 +206,45 @@ def test_the_two_neighbour_density_candidates_rank_identically():
     d = candidates.knn_density(query, ref, k=5)
     t = 1.0 - candidates.topk_mean_similarity(query, ref, k=5)
     assert (np.argsort(np.argsort(d)) == np.argsort(np.argsort(t))).all()
+
+
+def test_minimum_rejection_rate_is_none_when_no_bucket_is_measurable():
+    """Review Focus 1's real case: `all()` over an empty sequence is True.
+
+    With no bucket at MIN_BIN the comparison is vacuous, and a vacuous `all()` would
+    return 0.0 — "reached at 0 % rejection" from having measured nothing, which is
+    exactly what the primary rule must never report.
+    """
+    nn_sim = np.full(10, 0.70)                       # 10 < MIN_BIN: nothing in scope
+    residual = np.zeros(10)                          # and every interval holds
+    assert candidates.minimum_rejection_rate(np.arange(10.0), residual, nn_sim,
+                                             q=1.0) is None
+
+
+def test_a_constant_score_rejects_everything_at_a_positive_budget():
+    """What §19f's criterion-② paragraph rests on.
+
+    A binary or constant score cannot spend a 20 % budget: its 0.8 quantile sits on
+    the tie, and strict `<` then drops every molecule. The honest reading is "cannot
+    spend the budget", not "rejects everything on purpose".
+    """
+    const = np.full(40, 1.2)
+    assert candidates.realised_rejection_rate(const, 0.20) == pytest.approx(1.0)
+    assert candidates.realised_rejection_rate(const, 0.0) == pytest.approx(0.0)
+    binary = np.concatenate([np.zeros(34), np.ones(6)])   # 15 % flagged
+    assert candidates.realised_rejection_rate(binary, 0.20) == pytest.approx(1.0)
+
+
+def test_the_budget_winner_is_never_a_candidate_with_no_kept_mae():
+    """Review item 11: `min(d, key=d.get)` over a NaN is order-dependent.
+
+    The binary baselines reject everything at a 20 % budget, so their kept MAE is
+    NaN. Python's `min` returns whichever of a NaN and a number it sees first, so
+    with the NaN inserted first the §5f.3 flag would name a baseline that kept
+    nothing. Today only the append order saves it.
+    """
+    nan = float("nan")
+    assert candidates.best_by_kept_mae({"deployed": nan, "nn_distance": 0.366}) == "nn_distance"
+    assert candidates.best_by_kept_mae({"nn_distance": 0.366, "deployed": nan}) == "nn_distance"
+    assert candidates.best_by_kept_mae({"deployed": nan}) is None
+    assert candidates.best_by_kept_mae({}) is None

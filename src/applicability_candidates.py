@@ -5,7 +5,7 @@ Design: `docs/superpowers/specs/2026-12-30-r4-ad-candidate-design.md`
 
 `src/applicability.py` holds the rule this repository ships, and nothing here
 touches it (G0). Nor does anything here read the committed AD references in
-`assets/jak/*.npz`: they are built from the **whole** isoform dataset, so every
+`assets/ad_reference/jak/*.npz`: they are built from the **whole** isoform dataset, so every
 sealed-fold molecule is its own nearest neighbour and in-domain by construction
 (design §6a). That may be the right answer in production for "have we seen this
 molecule"; it cannot measure how well the domain check performs.
@@ -336,3 +336,15 @@ def separation_ci(residual: np.ndarray, keep: np.ndarray, n_boot: int = 1000,
     return (ratio(residual, keep),
             float(np.quantile(draws, alpha / 2)),
             float(np.quantile(draws, 1 - alpha / 2)))
+
+
+def best_by_kept_mae(kept_at_budget: dict[str, float]) -> str | None:
+    """The candidate with the lowest kept MAE, ignoring those that kept nothing.
+
+    `min(d, key=d.get)` returns whichever of a NaN and a number it reaches first, so
+    a baseline that rejected everything at the budget — its kept MAE undefined — can
+    be named the winner purely by insertion order. Returns None when no candidate
+    has a finite value.
+    """
+    finite = {k: v for k, v in kept_at_budget.items() if np.isfinite(v)}
+    return min(finite, key=lambda k: finite[k]) if finite else None

@@ -213,8 +213,7 @@ def _isoform(panel, isoform: str) -> None:
               f"{reached['neighbour_label_variance']:.2f}. Recorded as 'block-dependent "
               f"possible, adoption held': the dev half's repeated-label share is "
               f"{share7:.3f}, top block {blocks7[0][0]:.2f}x{blocks7[0][1]}.")
-    best_budget = (min(kept_at_budget, key=kept_at_budget.get)
-                   if kept_at_budget else None)
+    best_budget = cand.best_by_kept_mae(kept_at_budget)
     primary = sorted(reached, key=reached.get)[:1]
     if primary and best_budget and best_budget not in primary:
         print(f"    §5f.3 FIRED — the primary rule points at {primary[0]} "
@@ -225,6 +224,10 @@ def _isoform(panel, isoform: str) -> None:
         print("    no candidate reached the primary rule, so §5f.3 cannot disagree; "
               f"the 20 % budget's best is {best_budget} "
               f"({kept_at_budget[best_budget]:.3f}) and is NOT an adoption path (§5e-2).")
+    elif "neighbour_label_variance" not in reached:
+        print("    both flags silent: the primary rule and the 20 % budget agree, and "
+              "candidate 7 did not reach.")
+    return {name: reached.get(name) for name in cand.CANDIDATES}
 
     print("\n  §6 — the deployed rule's two FORMULAS on a rebuilt reference, on the")
     print("       SEALED eval fold. Not the deployed rule: see the threshold line below.")
@@ -273,8 +276,45 @@ def main() -> int:
     print(f"code_version={code_version()}  panel={panel.name}  seed={SEED}  "
           f"tau={reliability.TAU}  alpha={conformal.DEFAULT_ALPHA}  k={cand.K_NEIGHBOURS}")
     print("candidates are scored on the development half; §6 on the sealed fold.")
-    for isoform in panel.isoforms:
-        _isoform(panel, isoform)
+    verdicts = {iso: _isoform(panel, iso) for iso in panel.isoforms}
+
+    print(f"\n{'=' * 78}\nG18 / §5e-1 — the verdict across isoforms\n{'=' * 78}")
+    isoforms = list(panel.isoforms)
+    print(f"  {'candidate':<26}" + "".join(f"{i:>10}" for i in isoforms) + "   adopt?")
+    print("  " + "-" * (26 + 10 * len(isoforms) + 9))
+    adopted = []
+    for name in cand.CANDIDATES:
+        cells = [verdicts[i].get(name) for i in isoforms]
+        reached_all = all(c is not None for c in cells)
+        if reached_all:
+            adopted.append(name)
+        note = ("ADOPT" if reached_all else
+                "no — reached on " + ", ".join(i for i, c in zip(isoforms, cells)
+                                               if c is not None)
+                if any(c is not None for c in cells) else "no")
+        print(f"  {name:<26}"
+              + "".join(f"{('-' if c is None else f'{c:.2f}'):>10}" for c in cells)
+              + f"   {note}")
+    print()
+    if adopted:
+        print(f"  §5e-1 VERDICT: {', '.join(adopted)} reached the primary rule on all "
+              f"{len(isoforms)} isoforms. Scoring on the sealed fold is now permitted "
+              f"for that candidate alone (§5e-3).")
+    else:
+        print("  §5e-1 VERDICT: NO CANDIDATE IS ADOPTABLE. The rule requires all "
+              f"{len(isoforms)} isoforms; nothing reached it on more than one. Per "
+              "§5e-2 this is final — the 20 % budget is not an adoption path — and "
+              "the sealed fold is NOT used to score any candidate (§5e-3).")
+        print("  R4's answer: the selection population produced no adoptable "
+              "candidate, which is the pre-registered argument for doing R3 before "
+              "R2. 'Not recoverable by rejection' is NOT what was measured.")
+    print("\n  Not measured, and not claimed: G18 criterion 2 (beat the deployed "
+          "rule) — a\n  binary score cannot spend a 20 % budget. §5e's "
+          "non-inferiority limb — its\n  tolerance is one seed sd and this runs one "
+          "seed. Candidate 3 is the spread of\n  five one-fifth-data models scored "
+          "against a full-data model's residuals (§8\n  limit 3). §6's four rules "
+          "are compared at their own rejection rates (0.5–9.3 %),\n  not at a "
+          "matched one.")
     return 0
 
 
