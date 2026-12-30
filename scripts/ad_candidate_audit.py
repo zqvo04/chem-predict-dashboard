@@ -127,7 +127,7 @@ def _isoform(panel, isoform: str) -> None:
           + "  ".join(f"[{lo},{hi}) {c:.3f} n={n}" for (lo, hi), (c, n) in cov.items()))
 
     scores = cand.score_candidates(dev_smi, ptr_smi, y_ptr, models, X_dev, X_ptr, q)
-    deployed = applicability.in_domain(dev_smi, applicability.build_reference(ptr_smi))
+    deployed = applicability.in_domain(dev_smi, reference=applicability.build_reference(ptr_smi))
     scores["deployed_conjunction"] = (~deployed["in_domain"]).astype(float)
 
     large = residual > reliability.TAU
@@ -152,7 +152,7 @@ def _isoform(panel, isoform: str) -> None:
     ev_res = np.abs(_labels_for(frame, ev_smi) - fit.model.predict(
         morgan_matrix(eval_smi)[0]))
     ref = applicability.build_reference(ptr_smi)
-    dom = applicability.in_domain(ev_smi, ref)
+    dom = applicability.in_domain(ev_smi, reference=ref)
     for rule, keep in (("Tanimoto >= 0.30", dom["tanimoto_ok"]),
                        ("leverage <= 3p/n", dom["leverage_ok"]),
                        ("conjunction", dom["in_domain"]),
