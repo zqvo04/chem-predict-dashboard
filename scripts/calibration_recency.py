@@ -77,6 +77,19 @@ def _ms(values) -> str:
     return "nan" if np.isnan(v).all() else f"{np.nanmean(v):.4f} ± {np.nanstd(v):.4f}"
 
 
+def _paired_ci(arm, base, pct=(5, 95)) -> tuple[float, float]:
+    """A 90 % interval on the DIFFERENCE between two arms, from their paired draws.
+
+    §4d.1: the resample index sets are shared across arms precisely so this can be
+    computed. Reading the overlap of two per-arm intervals as a difference test is what
+    that section calls invalid — the arms score the same eval rows, so their draws are
+    strongly positively correlated and the per-arm reading is far too loose.
+    """
+    d = np.asarray(arm, dtype=float) - np.asarray(base, dtype=float)
+    lo, hi = np.percentile(d, list(pct))
+    return float(lo), float(hi)
+
+
 def _deployed_q(panel, isoform: str) -> float:
     """The committed deploy-time half-width, for §4f's reference line.
 
@@ -212,6 +225,11 @@ def main() -> int:
         for name, _lo, _hi in arms:
             print(f"  {name:<14} {_ms(cov[name]):<28} {_ms(qs[name]):<24} "
                   f"{str(ns[name]):<28} {_ms(cal_share[name])}", flush=True)
+        print("  per-seed q and coverage (so the q-to-coverage step can be checked seed "
+              "by seed — under C coverage moves only by q moving):", flush=True)
+        for name, _lo, _hi in arms:
+            print(f"    {name:<14} q " + " ".join(f"{v:.4f}" for v in qs[name])
+                  + "  cov " + " ".join(f"{v:.4f}" for v in cov[name]), flush=True)
 
         print("\n  seed-paired differences against W0 (the primary interval):", flush=True)
         for name, _lo, _hi in arms[1:]:
@@ -257,9 +275,17 @@ def main() -> int:
             if np.isnan(q):
                 print(f"    {name:<14} 측정 불가", flush=True)
                 continue
-            rows = reliability.scaffold_coverage(eval_smiles, fit0.residual, q)[:3]
-            print(f"    {name:<14} " + " | ".join(
-                f"{(s or '(acyclic)')[:24]} {c:.3f} n={k}" for s, c, k in rows), flush=True)
+            rows = reliability.scaffold_coverage(eval_smiles, fit0.residual, q)
+            if not rows:
+                print(f"    {name:<14} no cluster reaches MIN_BIN", flush=True)
+                continue
+            worst5 = " | ".join(f"{(sc or '(acyclic)')[:20]} {c:.3f} n={k}"
+                                for sc, c, k in rows[:5])
+            mid, best = rows[len(rows) // 2], rows[-1]
+            print(f"    {name:<14} worst5 {worst5}", flush=True)
+            print(f"    {'':<14} worst {rows[0][1]:.3f} · median {mid[1]:.3f} · "
+                  f"best {best[1]:.3f}  ({len(rows)} clusters ≥ {reliability.MIN_BIN})",
+                  flush=True)
 
         # ---- secondary: the two bootstraps, arms sharing one index set --------- #
         rng = np.random.default_rng(0)
@@ -289,6 +315,14 @@ def main() -> int:
             c = np.percentile(clu_draws[name], [5, 95])
             print(f"    {name:<14} [{m[0]:.4f}, {m[1]:.4f}]{'':<8} "
                   f"[{c[0]:.4f}, {c[1]:.4f}]", flush=True)
+        print("\n  SECONDARY — 90 % intervals on the DIFFERENCE against W0, taken on the "
+              "paired draws (§4d.1). The per-arm intervals above must NOT be read as a "
+              "difference test: the arms score the same rows.", flush=True)
+        for name, _lo, _hi in arms[1:]:
+            ml, mh = _paired_ci(mol_draws[name], mol_draws["W0 all"])
+            cl, ch = _paired_ci(clu_draws[name], clu_draws["W0 all"])
+            print(f"    {name} − W0 all : by molecule [{ml:+.4f}, {mh:+.4f}] · "
+                  f"by cluster [{cl:+.4f}, {ch:+.4f}]", flush=True)
 
     print("\n" + "=" * 78, flush=True)
     print("Wrote nothing. The sealed fold was scored, not modified.", flush=True)

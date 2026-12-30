@@ -136,3 +136,35 @@ def test_calibration_label_block_share_is_computed_on_labels_not_residuals():
 
     assert cr._cal_label_share(frame, fit, lo, hi) == pytest.approx(expected)
     assert expected > reliability.repeated_label_share(fit.cal_residual[sel])[0]
+
+
+def test_paired_difference_interval_is_taken_on_the_paired_draws():
+    """§4d.1: the shared index sets exist so the DIFFERENCE carries an interval.
+
+    Reading overlap between two per-arm intervals as a difference test is what §4d.1
+    calls invalid. The paired interval is the percentile of the elementwise difference,
+    which for correlated arms is far narrower than the per-arm intervals suggest.
+    """
+    import scripts.calibration_recency as cr
+    base = [0.60 + 0.01 * i for i in range(100)]          # the two arms move together
+    arm = [b + 0.02 for b in base]
+    lo, hi = cr._paired_ci(arm, base)
+    assert lo == pytest.approx(0.02, abs=1e-9)
+    assert hi == pytest.approx(0.02, abs=1e-9)
+    per_arm_gap = np.percentile(arm, 5) - np.percentile(base, 95)
+    assert per_arm_gap < lo, "the per-arm reading must be the looser, wrong one"
+
+
+@pytest.mark.parametrize("isoform", ["JAK1", "JAK3"])
+def test_cal_years_are_aligned_with_cal_smiles(isoform):
+    """The one silent failure mode W0 cannot see (red-team, 2026-12-30).
+
+    W0 reads no years, so it reproduces R1 even if `cal_years` were permuted — and the
+    windows would still partition the quarter. Only this pins the alignment that every
+    window number depends on.
+    """
+    frame = reliability.isoform_frame(DEFAULT_PANEL, isoform)
+    fit = reliability.fit_seed(frame, seed=0)
+    by_smiles = dict(zip(frame["smi"], frame["year_first"]))
+    expected = np.array([by_smiles[s] for s in fit.cal_smiles])
+    assert np.array_equal(fit.cal_years, expected)
