@@ -126,6 +126,9 @@ class SeedFit:
     n_cal: int
     cal_smiles: list[str]
     proper_train_smiles: list[str]
+    model: object = None
+    """The fitted regressor. R4 needs it to score the calibration fold's two halves,
+    and refitting there would duplicate this split rather than reuse it."""
 
 
 def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
@@ -160,7 +163,7 @@ def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
             [s for s, k in zip(evalf["smi"], mask_ev) if k], proper_train_smiles),
         n_proper_train=len(ptr), n_cal=len(cal),
         cal_smiles=[smi_tr[i] for i in cal],
-        proper_train_smiles=proper_train_smiles)
+        proper_train_smiles=proper_train_smiles, model=model)
 
 
 def binned_coverage(residual: np.ndarray, nn_sim: np.ndarray, q: float | np.ndarray

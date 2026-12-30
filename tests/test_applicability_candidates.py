@@ -15,6 +15,8 @@ import numpy as np
 import pytest
 
 from src import applicability_candidates as candidates
+from src import reliability
+from src.panels import DEFAULT_PANEL
 from src.models.scaffold_split import _scaffold
 
 
@@ -131,3 +133,31 @@ def test_a_bucket_thinned_by_rejection_counts_as_unreached():
 def test_threshold_at_rate_is_scale_free():
     score = np.arange(100.0)
     assert candidates.kept_mask(score, candidates.threshold_at_rate(score, 0.20)).sum() == 80
+
+
+@pytest.mark.parametrize("isoform", ["JAK1", "JAK2", "JAK3"])
+def test_dev_half_never_touches_the_sealed_fold(isoform):
+    """Stop condition §5f.1, on the committed assets: thresholds come from here.
+
+    This is the test the whole of R4 rests on. The design's first draft would have
+    chosen thresholds on the population that defines `q`; its second nearly reached
+    for the *deployed* calibration set, 32 % of which sits inside the seal.
+    """
+    frame = reliability.isoform_frame(DEFAULT_PANEL, isoform)
+    fit = reliability.fit_seed(frame, seed=0)
+    q_half, dev_half = candidates.split_calibration(fit.cal_smiles)
+    eval_keys = reliability.inchikey_set(frame.loc[frame["fold"] == "eval", "smi"])
+    assert reliability.inchikey_set(dev_half) & eval_keys == set()
+    assert reliability.inchikey_set(q_half) & eval_keys == set()
+
+
+def test_jak3_calibration_fold_is_the_harness_one_not_the_deployed_one():
+    """Spec §3a: 1256, not the 1492 the draft transcribed.
+
+    1492 is the DEPLOYED calibration set, 483 of whose molecules are inside the
+    sealed fold. A builder trusting that number would have picked thresholds on a
+    population overlapping the seal by about a third.
+    """
+    fit = reliability.fit_seed(reliability.isoform_frame(DEFAULT_PANEL, "JAK3"), seed=0)
+    assert fit.n_cal == 1256
+    assert len(reliability.deployed_calibration_smiles(DEFAULT_PANEL, "JAK3")) == 1492
