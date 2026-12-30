@@ -8,8 +8,9 @@ claim checkable.
 
 Five things, all on the sealed eval fold (design §5): conditional coverage by
 similarity bin, coverage by Murcko cluster, error ranking (AUROC + risk-coverage) for
-three uncertainty scores against the deployed binary AD, the 1-NN baseline that is
-allowed to memorise, and the deployed AD's own error separation.
+three uncertainty scores against the Tanimoto half of the deployed AD verdict, the
+1-NN baseline that is allowed to memorise, and that half's own error separation. The
+deployed verdict itself is a conjunction with the leverage check and is not scored here.
 
 **The harness calibrates inside the train fold and asserts it.** The committed
 half-widths cannot score this fold — 1 358 of its 3 797 molecules set them
@@ -160,7 +161,11 @@ def main() -> int:
             "1 - NN similarity": 1.0 - nn_full,
             "seed-ensemble std": np.std([f.pred for f in fits], axis=0),
             "leverage": reliability.leverage_score(eval_smiles, train_smiles),
-            "binary AD (0.30)": (nn_full < applicability.TANIMOTO_IN_DOMAIN).astype(float),
+            # the Tanimoto HALF of the deployed verdict, not the verdict: the deployed
+# rule is applicability.in_domain, a conjunction with the leverage check,
+# and funnel.py ANDs that again across isoforms (STATE §18e).
+            "AD Tanimoto half (0.30)":
+                (nn_full < applicability.TANIMOTO_IN_DOMAIN).astype(float),
         }
         flag = residual > reliability.TAU
         print(f"\n  3. error ranking — AUROC(|error| > {reliability.TAU}), "
@@ -181,14 +186,14 @@ def main() -> int:
               f"{model_rho:.3f}   vs   1-NN MAE {base['mae']:.3f} / rho "
               f"{base['spearman']:.3f}")
 
-        # 5 — the deployed AD's error separation
+        # 5 — the error separation of the deployed verdict's Tanimoto half
         out = nn_full < applicability.TANIMOTO_IN_DOMAIN
         if out.any() and (~out).any():
             e_in, e_out = residual[~out].mean(), residual[out].mean()
-            print(f"\n  5. deployed AD separation   in {e_in:.3f} (n={int((~out).sum())})"
+            print(f"\n  5. AD Tanimoto-half separation   in {e_in:.3f} (n={int((~out).sum())})"
                   f"  out {e_out:.3f} (n={int(out.sum())})   ratio {e_out / e_in:.2f}x")
         else:
-            print(f"\n  5. deployed AD separation   undefined: "
+            print(f"\n  5. AD Tanimoto-half separation   undefined: "
                   f"{int(out.sum())}/{len(out)} out-of-domain")
 
         # label-quality stratification (design §11b — DEVIATION, exploratory). The
