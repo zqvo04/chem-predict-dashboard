@@ -115,3 +115,24 @@ def test_deployed_reference_line_reads_the_committed_half_width(isoform, expecte
     """
     import scripts.calibration_recency as cr
     assert cr._deployed_q(DEFAULT_PANEL, isoform) == pytest.approx(expected)
+
+
+def test_calibration_label_block_share_is_computed_on_labels_not_residuals():
+    """§6.4 and §4d rest on the window's LABEL blocks, which residuals cannot show.
+
+    Residuals are continuous, so `repeated_label_share` over them returns ~0 and the
+    column reads as though no window had a block — the opposite of §3b④, which is the
+    reason the cluster bootstrap is the honest interval.
+    """
+    import scripts.calibration_recency as cr
+    frame = reliability.isoform_frame(DEFAULT_PANEL, "JAK3")
+    fit = reliability.fit_seed(frame, seed=0)
+    lo, hi = 2017, 2018
+    sel = (fit.cal_years >= lo) & (fit.cal_years <= hi)
+
+    by_smiles = dict(zip(frame["smi"], frame["pchembl"]))
+    expected = reliability.repeated_label_share(
+        np.array([by_smiles[s] for s, k in zip(fit.cal_smiles, sel) if k]))[0]
+
+    assert cr._cal_label_share(frame, fit, lo, hi) == pytest.approx(expected)
+    assert expected > reliability.repeated_label_share(fit.cal_residual[sel])[0]

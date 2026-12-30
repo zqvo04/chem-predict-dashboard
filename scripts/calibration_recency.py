@@ -88,6 +88,25 @@ def _deployed_q(panel, isoform: str) -> float:
     return float("nan") if q is None else q
 
 
+def _cal_label_share(frame, fit: reliability.SeedFit, lo: int, hi: int) -> float:
+    """The label-block share of one window's calibration molecules (§6.4).
+
+    On their **labels**, never on their residuals: residuals are continuous, so a share
+    taken over them is ~0 for every window and the column would read as though no window
+    carried a block — the opposite of §3b④, which is why §4d's cluster bootstrap is the
+    honest interval rather than the molecule one.
+
+    `cal_smiles` indexes back into the frame this fit came from; the frame holds one row
+    per SMILES for this isoform, so the lookup keeps the alignment `cal_years` relies on.
+    """
+    sel = (fit.cal_years >= lo) & (fit.cal_years <= hi)
+    if not sel.any():
+        return float("nan")
+    by_smiles = dict(zip(frame["smi"], frame["pchembl"]))
+    y = np.array([by_smiles[s] for s, keep in zip(fit.cal_smiles, sel) if keep])
+    return reliability.repeated_label_share(y)[0]
+
+
 def _arms() -> list[tuple[str, int, int]]:
     """W0 (the whole quarter = R1's mixed calibration) and the three windows."""
     return [("W0 all", 0, 9999), *[(f"W{i + 1} {n}", lo, hi)
@@ -178,9 +197,7 @@ def main() -> int:
                 c = fit.residual <= q
                 covered_by_seed[seed][name] = c
                 cov[name].append(float(c.mean()))
-                sel = (fit.cal_years >= lo) & (fit.cal_years <= hi)
-                cal_share[name].append(
-                    reliability.repeated_label_share(fit.cal_residual[sel])[0])
+                cal_share[name].append(_cal_label_share(frame, fit, lo, hi))
                 per_seed_bins_a[name].append(
                     reliability.binned_coverage(fit.residual, fit.nn_sim, q))
                 per_seed_bins_b[name].append(
