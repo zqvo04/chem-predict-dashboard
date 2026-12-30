@@ -200,8 +200,7 @@ def _isoform(panel, isoform: str) -> None:
             continue
         clusters = reliability.scaffold_coverage(
             [m for m, k in zip(dev_smi, keep) if k], residual[keep], q)
-        vals = [c for c, n in clusters.values()
-                if n >= reliability.MIN_BIN and not np.isnan(c)]
+        vals = [c for _scaf, c, _n in clusters if not np.isnan(c)]
         worst = f"{min(vals):.3f}" if vals else "none n>=15"
         median = f"{float(np.median(vals)):.3f}" if vals else "-"
         print(f"    {name:<26} clusters {len(vals):>3}  worst {worst:>10}  "
