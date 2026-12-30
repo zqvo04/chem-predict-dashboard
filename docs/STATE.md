@@ -1940,7 +1940,7 @@ R1(§18)은 배포 90 % 구간이 봉인 fold에서 0.693 / 0.647 / 0.537밖에 
 | **모델이 못 봤다는 것을 증명하는 커밋된 스크립트** | `scripts/calibration_recency.py`가 시드마다 InChIKey로 `proper-train ∩ eval = 0`·`보정 1/4 ∩ eval = 0`을 **단언**한다 (15/15 칸 전부 0, 비영 0건). `tests/test_calibration_recency.py`가 같은 성질과 창의 분할성을 고정한다 |
 
 사전등록: `docs/superpowers/specs/2026-12-30-r3-0-calibration-recency-design.md`, **접근 C로 커밋
-`17dd6e8`에서 닫힘** — 스크립트보다 먼저다. 측정 `code_version=b27dd2a`, alpha 0.1, 시드 (0,1,2,3,4).
+`17dd6e8`에서 닫힘** — 스크립트보다 먼저다. 측정 `code_version=d8b3e84`, alpha 0.1, 시드 (0,1,2,3,4). **raw 출력을 커밋해 뒀다**: `docs/measurements/r3-0-calibration-recency-d8b3e84.txt` — 아래 수치는 전부 그 파일에서 확인된다. (검토가 지적한 결함 여섯을 고친 뒤 다시 돌렸고, **네 팔의 커버리지·q·n이 한 자리도 바뀌지 않았다** — 고친 것은 스크립트의 거부 조건·얇은 창 처리·깨진 자매 스크립트와 문서였지 측정 경로가 아니다.)
 
 재현: `python scripts/calibration_recency.py` (깨끗한 트리를 요구하고 `code_version`을 찍는다).
 스위트는 **440 passed · 1 skipped · 0 failed** (17:51, `-n 8`에 `OMP_NUM_THREADS=1`) — R3-0 이전
