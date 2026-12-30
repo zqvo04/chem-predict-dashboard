@@ -16,6 +16,7 @@ import pytest
 
 from src import applicability_candidates as candidates
 from src import reliability
+from src.applicability_candidates import average_precision as cand_ap
 from src.panels import DEFAULT_PANEL
 from src.models.scaffold_split import _scaffold
 
@@ -161,3 +162,47 @@ def test_jak3_calibration_fold_is_the_harness_one_not_the_deployed_one():
     fit = reliability.fit_seed(reliability.isoform_frame(DEFAULT_PANEL, "JAK3"), seed=0)
     assert fit.n_cal == 1256
     assert len(reliability.deployed_calibration_smiles(DEFAULT_PANEL, "JAK3")) == 1492
+
+
+def test_average_precision_is_one_for_a_perfect_ranking():
+    """§5c's lead metric, absent from the first run."""
+    score = np.array([0.1, 0.2, 0.9, 0.95])
+    assert cand_ap(score, np.array([False, False, True, True])) == pytest.approx(1.0)
+
+
+def test_average_precision_equals_the_base_rate_for_a_constant_score():
+    """Candidate 4 ranks nothing, so its AP must be the prevalence, not 0 or 1."""
+    label = np.array([True] * 3 + [False] * 7)
+    assert cand_ap(np.full(10, 1.2), label) == pytest.approx(0.3)
+
+
+def test_separation_ci_brackets_the_point_estimate():
+    rng = np.random.default_rng(0)
+    residual = np.concatenate([rng.normal(0.8, 0.5, 200), rng.normal(1.6, 0.5, 40)])
+    keep = np.concatenate([np.ones(200, bool), np.zeros(40, bool)])
+    point, lo, hi = candidates.separation_ci(residual, keep, n_boot=200, seed=0)
+    assert lo < point < hi
+    assert lo > 1.0                      # a real separation excludes 1.0
+
+
+def test_separation_ci_on_a_rule_that_separates_nothing_includes_one():
+    """JAK3's 1.01x: the interval must be allowed to say 'no separation'."""
+    rng = np.random.default_rng(1)
+    residual = rng.normal(1.0, 0.5, 240)
+    keep = np.concatenate([np.ones(200, bool), np.zeros(40, bool)])
+    _point, lo, hi = candidates.separation_ci(residual, keep, n_boot=200, seed=0)
+    assert lo < 1.0 < hi
+
+
+def test_the_two_neighbour_density_candidates_rank_identically():
+    """knn_density and topk_mean_distance are both monotone in the same statistic.
+
+    1/(k*mean) and 1-mean are each strictly decreasing in mean top-k similarity, so
+    the two seats hold one ranker. The run printed them as two to three decimals in
+    all nine cells; eight candidates are six distinct rankers.
+    """
+    query = ["c1ccccc1C", "C1CCCCC1CC", "CCOC(=O)Cc1ccccc1", "c1ccncc1CCO"]
+    ref = ["c1ccccc1CC", "C1CCCCC1C", "CCOC(=O)C", "c1ccncc1C", "CCN(CC)CC"]
+    d = candidates.knn_density(query, ref, k=5)
+    t = 1.0 - candidates.topk_mean_similarity(query, ref, k=5)
+    assert (np.argsort(np.argsort(d)) == np.argsort(np.argsort(t))).all()

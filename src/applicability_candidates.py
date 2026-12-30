@@ -25,6 +25,7 @@ from __future__ import annotations
 import numpy as np
 from rdkit.DataStructs import BulkTanimotoSimilarity
 from sklearn.decomposition import PCA
+from sklearn.metrics import average_precision_score
 
 from . import applicability, reliability
 from .models.scaffold_split import scaffold_split
@@ -179,7 +180,10 @@ def score_candidates(query: list[str], reference: list[str], ref_labels: np.ndar
     nn_sim = applicability.tanimoto_nn_similarity(query, reference)
     h_desc, _ = applicability.leverage(applicability._descriptors(query),
                                        applicability._descriptors(reference))
-    h_fp, _used = fingerprint_leverage(X_query, X_reference, n_components)
+    h_fp, used = fingerprint_leverage(X_query, X_reference, n_components)
+    if used < n_components:
+        print(f"    (candidate 8 used {used} PCA components, not {n_components}: "
+              f"the reference has {min(X_reference.shape)} usable dimensions)")
     preds = np.vstack([m.predict(X_query) for m in models]) if models else None
     return {
         "nn_distance": 1.0 - nn_sim,
@@ -282,3 +286,53 @@ def realised_rejection_rate(score: np.ndarray, rate: float) -> float:
     """
     score = np.asarray(score, dtype=float)
     return float(1.0 - kept_mask(score, threshold_at_rate(score, rate)).mean())
+
+
+def average_precision(score: np.ndarray, label: np.ndarray) -> float:
+    """Average precision for ranking large errors first — design §5c's lead metric.
+
+    AP is put ahead of AUROC because the large-error class is the minority on the
+    development half (9–14 %), and AUROC rewards separating the plentiful easy
+    negatives. A score that ranks nothing scores the base rate, not zero: that is
+    candidate 4's honest value.
+    """
+    score = np.asarray(score, dtype=float)
+    label = np.asarray(label, dtype=bool)
+    if not label.any() or label.all():
+        return float("nan")
+    if np.unique(score).size <= 1:
+        return float(label.mean())
+    return float(average_precision_score(label, score))
+
+
+def separation_ci(residual: np.ndarray, keep: np.ndarray, n_boot: int = 1000,
+                  seed: int = 0, alpha: float = 0.10
+                  ) -> tuple[float, float, float]:
+    """`(ratio, lo, hi)` for out-MAE / in-MAE under a keep mask, by the bootstrap.
+
+    A separation ratio whose numerator rests on forty-odd flagged molecules needs an
+    interval before anything is concluded from the third decimal. Resampling is over
+    molecules, so the flagged count varies between draws exactly as it would under a
+    different sample. An interval containing 1.0 means the rule is not shown to
+    separate error at all.
+    """
+    residual = np.asarray(residual, dtype=float)
+    keep = np.asarray(keep, dtype=bool)
+
+    def ratio(res: np.ndarray, k: np.ndarray) -> float:
+        if k.all() or not k.any():
+            return float("nan")
+        return float(res[~k].mean() / res[k].mean())
+
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(residual), len(residual))
+        draws.append(ratio(residual[idx], keep[idx]))
+    draws = np.asarray(draws, dtype=float)
+    draws = draws[np.isfinite(draws)]
+    if draws.size == 0:
+        return ratio(residual, keep), float("nan"), float("nan")
+    return (ratio(residual, keep),
+            float(np.quantile(draws, alpha / 2)),
+            float(np.quantile(draws, 1 - alpha / 2)))
