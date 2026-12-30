@@ -1712,7 +1712,7 @@ python scripts/kinase_audit_subtraction.py
 ## §19 — AD/OOD 후보 비교 (R4). 채택 후보 없음, 그리고 JAK3에서는 어떤 규칙도 오차를 가른다는 것이 보이지 않는다
 
 사전등록 `docs/superpowers/specs/2026-12-30-r4-ad-candidate-design.md` (커밋 `8317780`, 코드보다 먼저).
-측정 `scripts/ad_candidate_audit.py`, **code_version `ae4a63c`** (그 뒤 커밋은 이 문서뿐이다). red-team 보고 뒤 **살아남은 문구로만** 적는다.
+측정 `scripts/ad_candidate_audit.py`, **code_version `dd15c45`** (그 뒤 커밋은 이 문서뿐이다). red-team 보고 뒤 **살아남은 문구로만** 적는다.
 아래 수치는 전부 **seed 0 하나**이고, 명시된 곳 말고는 구간이 없다.
 
 ### §19a. 무엇을 어느 모집단에서 쟀는가
