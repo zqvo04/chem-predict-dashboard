@@ -24,8 +24,9 @@ Two axes, both signed, and they do not share a number:
 
 Decision order is fixed and the default is `insufficient`:
 
-  1. no evidence, a refutation by a sealed negative, a similarity outside the buckets,
-     or an isoform without a signed row  -> `insufficient`
+  1. no usable structure, the molecule named in the sealed non-binder set for that
+     isoform, a similarity outside the buckets, or an isoform without a signed
+     row  -> `insufficient`
   2. (a) fails, or (b) is below L for the band the molecule sits in -> `evidence_beside`
   3. otherwise -> `covered`
 
@@ -99,6 +100,17 @@ def shows_interval(grade_value: str) -> bool:
 # The cell input adapter: what a real molecule supplies to `grade`
 # --------------------------------------------------------------------------- #
 
+# The two reason codes the spec signs. Both strings are fixed; what they mean in
+# this code is narrower than they read, and the screen says so rather than the
+# strings being rewritten:
+#   * `no_similar_training_molecule` — `evidence.neighbours` applies no similarity
+#     floor, it returns the k nearest whatever they are, so in practice this fires
+#     only where there is no usable structure to search from.
+#   * `refuted_by_sealed_negative` — a *membership* fact: this molecule is named in
+#     the sealed non-binder records for this isoform. Nothing here compares the
+#     prediction to that record's `pchembl_upper`, so no cell is checked against the
+#     bound and none is shown to contradict it. Scoring the sealed population is a
+#     budgeted act (design decision 3) and this module does not spend it.
 REASON_NO_EVIDENCE = "no_similar_training_molecule"
 REASON_SEALED_NEGATIVE = "refuted_by_sealed_negative"
 
@@ -109,6 +121,11 @@ class CellVerdict:
     isoform: str
     grade: str
     reason: str | None
+    # Carried for a caller that needs it, and deliberately invisible in the app: it
+    # is a §18d figure, and printing one in `app.py` is what the Global Constraints
+    # and the tripwires in tests/test_verdict.py forbid. The tripwire matches the
+    # `.3f` spelling only, so a rendered "66.2 %" would slip past it — the guard is
+    # that no screen reads this field.
     coverage: float | None
     show_interval: bool
 
@@ -120,9 +137,9 @@ def _sealed_isoforms(smiles: str, panel: PanelSpec) -> frozenset[str]:
     SMILES string and not a ChEMBL id. No statistic is computed over the sealed
     frame, so this does not score the sealed population.
 
-    A panel with no sealed file is not a refutation: absence of a seal is an
-    absence, not evidence, so the lookup returns nothing and the cells grade on
-    their evidence alone.
+    A panel with no sealed file names nothing: absence of a seal is an absence,
+    not evidence, so the lookup returns nothing and the cells grade on their
+    evidence alone.
     """
     key = inchikey_of(smiles)
     if key is None:
@@ -139,15 +156,17 @@ def grade_isoforms(smiles: str, nn_sims: dict[str, float],
     """Grade every isoform cell of one molecule, in the panel's own order.
 
     `has_evidence` is whether any training molecule came back from
-    `evidence.neighbours` — an unparsable structure returns none, and such a cell
-    is `insufficient` rather than falling through to `covered`.
+    `evidence.neighbours`. That call has no similarity floor — it returns the k
+    nearest whatever they are — so the live meaning of a false here is *no usable
+    structure*: RDKit could not build a molecule to search from. Such a cell is
+    `insufficient` rather than falling through to `covered`.
 
     A similarity `nn_sims` does not give — the isoform left out, or mapped to
     None — is passed on as NaN, never as None: `grade` reads it with
     `math.isnan`, which raises on None, and NaN then finds no band, which is the
     `insufficient` default. Reason codes attach only to
-    `insufficient` cells, and a sealed refutation is named ahead of absent
-    evidence — the same order the grade itself is decided in.
+    `insufficient` cells, and the sealed record is named ahead of absent evidence
+    — the same order the grade itself is decided in.
     """
     refuted = _sealed_isoforms(smiles, panel)
     out: dict[str, CellVerdict] = {}

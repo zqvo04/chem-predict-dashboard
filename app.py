@@ -883,7 +883,11 @@ def render_single(query: str) -> None:
             f"(Tanimoto nearest neighbour 1.000). The numbers below are a *fit*, not a "
             f"forecast — the model has seen this structure and its measured potency. "
             f"Scaffold-split metrics describe performance on chemotypes the model has "
-            f"never seen, so they do not apply here."
+            f"never seen, so they do not apply here. **That includes the grades "
+            f"below:** a grade reads the interval coverage measured in the cell's "
+            f"similarity band, and those band figures were measured on molecules the "
+            f"model had not seen — so a `covered` grade on a memorised cell describes "
+            f"the band, not this cell."
         )
 
     mol = Chem.MolFromSmiles(smiles)
@@ -915,7 +919,9 @@ def render_single(query: str) -> None:
                 "assay conditions rather than selectivity.")
         else:
             st.success("The interval excludes zero — the predicted direction of "
-                       "selectivity is supported at 90 % confidence.")
+                       "selectivity is supported at 90 % confidence. That statement "
+                       "is built from all three per-isoform predictions, including "
+                       "any the matrix below withholds.")
         interval_disclosure(("gap",))
 
         st.markdown("**Per-isoform prediction — confidence matrix**")
@@ -935,8 +941,11 @@ def render_single(query: str) -> None:
             "measured evidence and no interval.  \n"
             "**insufficient** — nothing stands behind the number here, so it is "
             "withheld, and the line under the matrix names the cell and its reason "
-            "code: no similar training molecule, a sealed measurement that refutes "
-            "it, or a similarity in no measured band.  \n"
+            "code: no usable structure to find training neighbours from, this "
+            "molecule *named in the sealed non-binder set* for that isoform, or a "
+            "similarity in no measured band. The sealed record is a membership "
+            "fact — the molecule is in that set — and the prediction is withheld "
+            "rather than checked against it.  \n"
             "**What `covered` does not mean.** The signed floor sits well below the "
             "nominal level this column advertises, so `covered` says the band's "
             "coverage was *measured and cleared that floor* — not that the nominal "
