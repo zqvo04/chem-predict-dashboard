@@ -162,10 +162,19 @@ def test_show_interval_tracks_the_grade():
         "JAK1": True, "JAK2": True, "JAK3": False}
 
 
-def test_a_missing_similarity_is_insufficient_and_never_raises():
-    """`grade` calls math.isnan, which raises on None: no cell may hand it one."""
+@pytest.mark.parametrize("nn_sims", [
+    {"JAK1": 1.0},                            # JAK2 absent from the mapping
+    {"JAK1": 1.0, "JAK2": None, "JAK3": None},   # JAK2 present, carrying None
+])
+def test_a_missing_similarity_is_insufficient_and_never_raises(nn_sims):
+    """`grade` calls math.isnan, which raises on None: no cell may hand it one.
+
+    A caller that could not compute a similarity may say so either way — by
+    leaving the isoform out or by mapping it to None — and both have to grade
+    rather than raise.
+    """
     from src.panels import JAK
-    out = verdict.grade_isoforms(RUXOLITINIB, {"JAK1": 1.0}, JAK)
+    out = verdict.grade_isoforms(RUXOLITINIB, nn_sims, JAK)
     assert out["JAK2"].grade == verdict.INSUFFICIENT
     assert out["JAK2"].coverage is None
     assert out["JAK1"].grade == verdict.COVERED

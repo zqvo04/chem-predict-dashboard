@@ -142,16 +142,18 @@ def grade_isoforms(smiles: str, nn_sims: dict[str, float],
     `evidence.neighbours` — an unparsable structure returns none, and such a cell
     is `insufficient` rather than falling through to `covered`.
 
-    A similarity missing from `nn_sims` is passed on as NaN, never as None:
-    `grade` reads it with `math.isnan`, and the band lookup then finds no band,
-    which is the `insufficient` default. Reason codes attach only to
+    A similarity `nn_sims` does not give — the isoform left out, or mapped to
+    None — is passed on as NaN, never as None: `grade` reads it with
+    `math.isnan`, which raises on None, and NaN then finds no band, which is the
+    `insufficient` default. Reason codes attach only to
     `insufficient` cells, and a sealed refutation is named ahead of absent
     evidence — the same order the grade itself is decided in.
     """
     refuted = _sealed_isoforms(smiles, panel)
     out: dict[str, CellVerdict] = {}
     for isoform in panel.isoforms:
-        nn_sim = float(nn_sims.get(isoform, float("nan")))
+        value = nn_sims.get(isoform)
+        nn_sim = float("nan") if value is None else float(value)
         has_evidence = bool(evidence.neighbours(smiles, isoform, panel).neighbours)
         refuted_by_seal = isoform in refuted
         grade_value = grade(isoform, nn_sim, has_evidence=has_evidence,
