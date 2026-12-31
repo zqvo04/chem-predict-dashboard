@@ -50,6 +50,16 @@ MIN_BIN = 15              # design §4, from conformal.evaluate_gap_coverage
 MIN_EVAL_LABELS = 50      # design §4a stop condition 3
 CAL_FRAC = 0.25           # conformal.calibrate_gap's split, reused rather than rechosen
 
+# R3-0 design §4a: the three calibration windows, pre-registered in commit `044852e`
+# and closed on approach C in `17dd6e8`. They partition the **calibration quarter**
+# by the year a molecule first appears; proper-train is not touched. Splitting the
+# train fold by year instead is approach A, rejected in design §3b. Re-choosing an
+# edge here would be a new degree of freedom, which is why they live beside the
+# other pre-registered constants rather than in the script that reads them.
+WINDOWS = (("<=2016", 0, 2016), ("2017-18", 2017, 2018), ("2019-20", 2019, 2020))
+
+MIN_CAL = 100             # R3-0 design §4g.3: the floor below which a window is 측정 불가
+
 
 def inchikey_set(smiles) -> set[str]:
     """InChIKeys for an iterable of SMILES — identity is never the SMILES (CLAUDE.md §5)."""
@@ -69,11 +79,17 @@ def isoform_frame(panel: PanelSpec, isoform: str) -> pd.DataFrame:
     comes along because it is the label-quality axis the stratification uses (design
     §11b): a label averaged over several measurements is not the same kind of number
     as a single reading.
+
+    `year_first` comes along for R3-0: the sealed split already carries the year each
+    molecule first appears, so calibration windows need no new ingest and no fetch
+    (R3-0 design §0). It is read from the sealed file rather than recomputed, because
+    `panel_data.year_first` rebuilds it from the evidence store and two routes to the
+    same column are two things to keep in step.
     """
     labels = panel_data.build_isoform_dataset(panel, isoform, use_cache=True)
-    split = panel_data.load_eval_split(panel)[["smi", "fold"]]
+    split = panel_data.load_eval_split(panel)[["smi", "fold", "year_first"]]
     merged = labels.merge(split, on="smi", how="inner")
-    return merged[["smi", "pchembl", "n_meas", "fold"]]
+    return merged[["smi", "pchembl", "n_meas", "fold", "year_first"]]
 
 
 def deployed_calibration_smiles(panel: PanelSpec, isoform: str,
@@ -129,6 +145,18 @@ class SeedFit:
     model: object = None
     """The fitted regressor. R4 needs it to score the calibration fold's two halves,
     and refitting there would duplicate this split rather than reuse it."""
+    cal_residual: np.ndarray | None = None
+    """The calibration residuals `q` was taken from, aligned with `cal_smiles`.
+
+    `fit_seed` always computed these and threw them away once it had the quantile.
+    R3-0 keeps them because its whole measurement is that quantile recomputed over
+    year slices of this same set (design §3c): one model, one set of eval residuals,
+    four half-widths. Recomputing them in the script would refit the model."""
+    cal_years: np.ndarray | None = None
+    """`year_first` for each calibration molecule, aligned with `cal_residual`.
+
+    The windows are a filter on this array and nothing else — proper-train does not
+    move, which is what makes the three windows comparable (design §3c)."""
 
 
 def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
@@ -154,6 +182,7 @@ def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
 
     cal_res = np.abs(y_tr[cal] - model.predict(X_tr[cal]))
     q = conformal.conformal_quantile(cal_res, conformal.DEFAULT_ALPHA)
+    year_tr = train["year_first"].to_numpy()[mask_tr]
 
     pred = model.predict(X_ev)
     proper_train_smiles = [smi_tr[i] for i in ptr]
@@ -163,7 +192,32 @@ def fit_seed(frame: pd.DataFrame, seed: int) -> SeedFit:
             [s for s, k in zip(evalf["smi"], mask_ev) if k], proper_train_smiles),
         n_proper_train=len(ptr), n_cal=len(cal),
         cal_smiles=[smi_tr[i] for i in cal],
-        proper_train_smiles=proper_train_smiles, model=model)
+        proper_train_smiles=proper_train_smiles, model=model,
+        cal_residual=cal_res, cal_years=year_tr[cal])
+
+
+def window_quantile(fit: SeedFit, lo: int, hi: int,
+                    min_n: int = MIN_CAL) -> tuple[float, int]:
+    """The conformal half-width from one year window of `fit`'s calibration quarter.
+
+    Returns `(q, n)`. `n` is how many calibration residuals fall in `[lo, hi]`; `q` is
+    `nan` when `n < min_n`, which is R3-0's 측정 불가 (design §4g.3) and never a fallback
+    to the full quarter's half-width — a window reported with somebody else's `q` would
+    read as a window that was measured.
+
+    The floor is 100, not `MIN_BIN`. `MIN_BIN` is a per-bin *coverage* threshold, and 15
+    residuals cannot support a 0.90 quantile at all: `conformal_quantile` needs
+    `ceil((n+1)(1-alpha)) <= n`, so the hard floor is `1/alpha - 1 = 9`. 100 is the
+    operational floor above it, chosen before the measurement and not from its result.
+
+    `lo` and `hi` are inclusive, matching `WINDOWS`.
+    """
+    sel = (fit.cal_years >= lo) & (fit.cal_years <= hi)
+    n = int(sel.sum())
+    if n < min_n:
+        return float("nan"), n
+    return conformal.conformal_quantile(
+        fit.cal_residual[sel], conformal.DEFAULT_ALPHA), n
 
 
 def binned_coverage(residual: np.ndarray, nn_sim: np.ndarray, q: float | np.ndarray

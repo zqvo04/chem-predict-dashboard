@@ -126,6 +126,26 @@ def _stereo_counts(smiles: list[str]) -> tuple[int, int]:
     return stereo, unspecified
 
 
+def interval_disclosure(objects: tuple[str, ...]) -> None:
+    """What population each nominal interval was verified on, printed beside it.
+
+    The app advertises a 90 % interval. STATE §18a established that the deployed
+    half-width cannot be scored on the sealed fold at all -- 1,358 of that fold's
+    3,797 molecules sit inside its own calibration set -- and the figures that do
+    exist come from a split with no time separation. Saying which population each
+    number belongs to is cheaper than relabelling, and unlike a relabel it is true:
+    the clean reconstruction's coverage (STATE §18b) belongs to the harness's own
+    interval, not to this one, so those figures stay in README and VALIDATION and
+    only the scope is shown here. Keeping them out of this file is what the
+    tripwire in tests/test_interval_disclosure.py holds in place.
+    """
+    from src import conformal          # deferred, as at the bundled_quantiles call
+
+    for obj in objects:
+        st.caption(conformal.ISOFORM_CLAIM if obj == "isoform"
+                   else conformal.GAP_CLAIM)
+
+
 def leakage_notice(panel) -> None:
     """Whether this panel's models would be scoring molecules they were trained on.
 
@@ -228,10 +248,11 @@ def lead_card(row: pd.Series, target: str, offs: tuple[str, ...]) -> None:
                 (f"pred {target}", f"{row[f'pred_{target}']:.2f}",
                  f"potency vs {'/'.join(offs)}"),
                 ("gap S", f"{row['gap']:+.2f}", "log-units over the worst off-isoform"),
-                ("90% CI", f"[{row['gap_lo']:+.1f}, {row['gap_hi']:+.1f}]",
+                ("90% CI (scope below)", f"[{row['gap_lo']:+.1f}, {row['gap_hi']:+.1f}]",
                  "split-conformal interval"),
                 ("MPO", f"{row['mpo']:.2f}", "geometric mean of desirabilities"),
             ])
+            interval_disclosure(("gap",))
 
 
 def colab_handoff(contract: dict, download_label: str) -> None:
@@ -296,6 +317,7 @@ def colab_handoff(contract: dict, download_label: str) -> None:
          ("code version", prov["code_version"])]
         + [(f"{iso} model", mid) for iso, mid in prov["model_ids"].items()]
     )
+    interval_disclosure(("isoform", "gap"))
 
 
 def provenance(items: list[tuple[str, str]]) -> None:
@@ -651,7 +673,7 @@ def render_funnel(panel_name: str = "jak") -> None:
         "SMILES": sl["smi"],
         f"pred {TARGET}": sl[f"pred_{TARGET}"].round(2),
         "gap S": sl["gap"].round(2),
-        "gap 90% CI": [f"[{lo:+.1f}, {hi:+.1f}]" for lo, hi in zip(sl["gap_lo"], sl["gap_hi"])],
+        "gap 90% CI (scope below)": [f"[{lo:+.1f}, {hi:+.1f}]" for lo, hi in zip(sl["gap_lo"], sl["gap_hi"])],
         "binder": sl["binder_prob"].round(2),
         "domain": sl["verdict"].map({"in_domain": "in-domain", "uncertain": "uncertain"}),
         "MPO": sl["mpo"].round(2),
@@ -672,8 +694,8 @@ def render_funnel(panel_name: str = "jak") -> None:
             "gap S": st.column_config.NumberColumn(
                 "gap S", format="%+.2f",
                 help="Selectivity gap in log-units; +1 ≈ 10× selective"),
-            "gap 90% CI": st.column_config.TextColumn(
-                "gap 90% CI", help="Split-conformal interval, calibrated on the "
+            "gap 90% CI (scope below)": st.column_config.TextColumn(
+                "gap 90% CI (scope below)", help="Split-conformal interval, calibrated on the "
                                    "measured gap and widened by distance from training"),
             "binder": st.column_config.NumberColumn(
                 "binder", format="%.2f",
@@ -688,6 +710,7 @@ def render_funnel(panel_name: str = "jak") -> None:
                      "still on gap S, so read this as a veto, not a tie-breaker."),
         },
     )
+    interval_disclosure(("gap",))
 
     picked = list(event.selection.rows)
     section_head("Export a case",
@@ -838,6 +861,7 @@ def render_single(query: str) -> None:
         else:
             st.success("The interval excludes zero — the predicted direction of "
                        "selectivity is supported at 90 % confidence.")
+        interval_disclosure(("gap",))
 
         st.markdown("**Per-isoform prediction — confidence matrix**")
         st.caption("Tanimoto NN shaded by nearest-neighbour similarity to the training "
@@ -845,7 +869,7 @@ def render_single(query: str) -> None:
         iso_df = pd.DataFrame({
             "isoform": [TARGET, *OFFS],
             "pred pChEMBL": [round(float(row[f"pred_{i}"]), 2) for i in (TARGET, *OFFS)],
-            "90% CI": [f"[{row[f'lo_{i}']:.2f}, {row[f'hi_{i}']:.2f}]" for i in (TARGET, *OFFS)],
+            "90% CI (scope below)": [f"[{row[f'lo_{i}']:.2f}, {row[f'hi_{i}']:.2f}]" for i in (TARGET, *OFFS)],
             "Tanimoto NN": [round(float(row[f"nn_sim_{i}"]), 3) for i in (TARGET, *OFFS)],
             "in domain": ["yes" if row[f"in_domain_{i}"] else "no" for i in (TARGET, *OFFS)],
         })
@@ -856,6 +880,7 @@ def render_single(query: str) -> None:
             subset=["Tanimoto NN"],
         ).format({"pred pChEMBL": "{:.2f}", "Tanimoto NN": "{:.3f}"})
         st.dataframe(styled, width="stretch", hide_index=True)
+        interval_disclosure(("isoform",))
 
     section_head("Property axes (MPO)",
                  "Selectivity is not the only thing that disqualifies a molecule. These "
@@ -918,6 +943,7 @@ def render_campaign(panel_name: str) -> None:
         ("Conformal", f"{1 - campaign.conformal_alpha:.0%}", "nominal interval coverage"),
     ], accent_first=True)
 
+    interval_disclosure(("isoform", "gap"))
     leakage_notice(panel)
 
     if not campaign.validation.supports_selectivity_claim:
@@ -1010,7 +1036,8 @@ with st.sidebar:
             st.rerun()
 
 masthead(["CPU-only", "campaign registry"] if mode == "Campaign screen"
-         else ["CPU-only", "JAK1 / JAK2 / JAK3", "conformal 90%"])
+         else ["CPU-only", "JAK1 / JAK2 / JAK3", "conformal 90% (scope below)"])
+interval_disclosure(("isoform",))
 
 if mode == "Single molecule":
     # The submit flag is remembered, so later reruns (a table selection, an export)

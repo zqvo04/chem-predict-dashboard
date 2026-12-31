@@ -5,12 +5,16 @@ Inductive/split conformal: fit on a proper-train split, compute absolute residua
 on a disjoint calibration split, and take the finite-sample-corrected quantile as
 the interval half-width `q`. Under exchangeability the interval
 `[pred - q, pred + q]` covers the truth with the nominal probability (default 90%).
+Exchangeability is the whole of it: the deployed half-width is calibrated on a split
+that includes the years it would be scored against, so what the nominal level is and
+is not verified against is stated in ISOFORM_CLAIM/EVIDENCE and GAP_CLAIM/EVIDENCE
+below, and those are the strings the app and the documents quote.
 
 All three splits (proper-train / calibration / test) are scaffold-disjoint, so
 coverage is measured on novel chemotypes — the honest stress case. The gap `S`
 interval is propagated from the two contributing isoform half-widths.
 
-CLI (empirical coverage at 90% nominal, per isoform):
+CLI (empirical coverage at 90% nominal, per isoform, on an all-years scaffold split):
     python -m src.conformal
 """
 from __future__ import annotations
@@ -32,6 +36,67 @@ from .models.scaffold_split import scaffold_split
 
 SEEDS = (0, 1, 2, 3, 4)
 DEFAULT_ALPHA = 0.10          # 90% nominal coverage
+
+# --- what the nominal level is, and is not, verified against (R3) ------------ #
+#
+# The repository advertises a 90 % interval. R1 (STATE §18) and R3-0 (§20) established
+# that a clean reconstruction of the same procedure covers 0.54-0.69 across the 2021
+# time cut, and §18a established something sharper: the *deployed* half-width cannot be
+# scored on the sealed fold at all, because its own calibration set sits inside it. So
+# the honest correction is not a smaller number on the label -- 0.54-0.69 is the
+# harness's figure, not this interval's -- it is saying which population each verified
+# number belongs to and which question was never asked.
+#
+# Two constants per object. The CLAIM carries no figures and is what the app renders
+# (owner decision (a), design §5): the three anti-goals cannot hold together in one
+# caption that also quotes the reconstruction. The EVIDENCE carries the figures, their
+# populations and the script that produced them, and is what the documents duplicate.
+
+ISOFORM_CLAIM = (
+    "This 90 % interval was verified on a split with no time separation: its "
+    "calibration includes the same years it is scored against. Whether it holds on "
+    "newer chemistry has never been measured for this interval."
+)
+
+ISOFORM_EVIDENCE = (
+    "Verified: marginal 0.888-0.905, recomputed per seed (0-4) by "
+    "`conformal.evaluate_coverage` -- not the deployed half-width. Population: a "
+    "scaffold split of the full dataset, all years including 2021-2025, so there is "
+    "no time separation (the deployed calibration path carries no year filter); cal "
+    "and test are disjoint by `scaffold_split`'s construction. The deployed "
+    "half-width's calibration set overlaps the sealed eval fold by 35.8 % "
+    "(1,358/3,797, STATE §18a), so the deployed interval cannot be scored on the "
+    "sealed fold at all, and scoring it on the non-overlapping remainder waits on "
+    "the open budget decision in §20f.11. Reconstructing the same procedure on a "
+    "clean split gives 0.54-0.69 across 2021-2025, and 0.39-0.78 by similarity bin "
+    "(STATE §18d's table, with §18b, §20b, §20d) -- these are the harness "
+    "reconstruction's figures, not the deployed interval's (§18f). One label block "
+    "moves isoform coverage by 5-7 points on the sealed eval fold, which is where "
+    "that share was measured (§18g, §20f.9), and the exclusion rule is an open owner "
+    "decision; the share was never measured on the all-years split that produced "
+    "0.888-0.905, so the bound is quoted for the reconstruction's figures only."
+)
+
+GAP_CLAIM = (
+    "The gap interval's 90 % was verified on a scaffold split of the cross-measured "
+    "set. Its validity across the time cut has never been scored."
+)
+
+GAP_EVIDENCE = (
+    "Verified: marginal 0.896 -- recomputed per seed by `conformal.evaluate_gap_coverage`, "
+    "not the deployed half-width either, since the committed file holds seed 0 alone. "
+    "The shipped scaled arm reads [0.00,0.35) "
+    "0.921, [0.35,0.45) 1.000, [0.45,0.60) 0.938, [0.60,1.00] 0.889 (VALIDATION "
+    "STEP 14). 0.889 is the numerically worst bin, not the least similar one: the "
+    "low-similarity band where the wide screen actually operates reads 0.921. Bins "
+    "holding fewer than 15 molecules are dropped, so \"worst\" means \"worst "
+    "reported\" -- and the two low-similarity buckets clear that floor in only 2 of 5 "
+    "seeds, so 0.921 rests on fewer samples than the 0.889 above it. Population: the "
+    "scaffold test fold of the cross-measured set, "
+    "smaller and differently selected than the isoform dataset (its selection bias "
+    "is STATE §14). Prospectively it is unscored -- neither R1 nor R3-0 measured "
+    "the gap."
+)
 
 QUANTILES_FILE = "conformal_quantiles.json"
 

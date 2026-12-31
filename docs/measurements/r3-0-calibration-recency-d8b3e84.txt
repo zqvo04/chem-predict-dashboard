@@ -1,0 +1,200 @@
+panel jak · alpha=0.1 · seeds=[0, 1, 2, 3, 4] · code_version=d8b3e84
+Approach C (design §3c): the windows filter fit_seed's calibration quarter and leave proper-train alone, so within one seed all four arms share one model, one set of predictions and one set of eval residuals.
+W0 is R1's mixed calibration RECOMPUTED here on the same five seeds, not quoted from STATE §18b — that is what makes the differences seed-paired.
+The PRIMARY interval is the seed spread. The bootstraps below it are secondary and the cluster one is the honest width (design §4d).
+
+==============================================================================
+JAK1  —  train fold 8247 · sealed eval fold 2205
+  eval-fold label blocks (§18g, one population for all four arms): 0.226 · top5 [(6.96, 335), (6.26, 53), (9.26, 41), (7.26, 41), (9.7, 29)]
+  deployed q = 1.0553  — REFERENCE LINE ONLY: its calibration set sits inside this fold (§18a), it cannot score it.
+  seed 0: proper-train 6185 ∩ eval = 0 · calibration quarter 2062 ∩ eval = 0 · skeleton(14) overlap ptr 37 / cal 11 — REPORTED, never used in a conclusion (§18h)
+  seed 1: proper-train 6185 ∩ eval = 0 · calibration quarter 2062 ∩ eval = 0 · skeleton(14) overlap ptr 36 / cal 12 — REPORTED, never used in a conclusion (§18h)
+  seed 2: proper-train 6185 ∩ eval = 0 · calibration quarter 2062 ∩ eval = 0 · skeleton(14) overlap ptr 30 / cal 18 — REPORTED, never used in a conclusion (§18h)
+  seed 3: proper-train 6185 ∩ eval = 0 · calibration quarter 2062 ∩ eval = 0 · skeleton(14) overlap ptr 39 / cal 9 — REPORTED, never used in a conclusion (§18h)
+  seed 4: proper-train 6185 ∩ eval = 0 · calibration quarter 2062 ∩ eval = 0 · skeleton(14) overlap ptr 29 / cal 19 — REPORTED, never used in a conclusion (§18h)
+
+  arm            coverage (seed mean ± sd)    q (seed mean ± sd)       n per seed                   cal label blocks
+  W0 all         0.6927 ± 0.0098              0.9777 ± 0.0270          [2062, 2062, 2062, 2062, 2062] 0.1100 ± 0.0244
+  W1 <=2016      0.7177 ± 0.0071              1.0524 ± 0.0190          [966, 1056, 1013, 941, 854]  0.1136 ± 0.0167
+  W2 2017-18     0.6462 ± 0.0157              0.8554 ± 0.0456          [663, 616, 727, 753, 751]    0.1590 ± 0.0442
+  W3 2019-20     0.7038 ± 0.0127              1.0104 ± 0.0472          [433, 390, 322, 368, 457]    0.2484 ± 0.0824
+  per-seed q and coverage (so the q-to-coverage step can be checked seed by seed — under C coverage moves only by q moving):
+    W0 all         q 0.9393 0.9979 1.0131 0.9558 0.9824  cov 0.6807 0.6971 0.6812 0.7025 0.7020
+    W1 <=2016      q 1.0278 1.0724 1.0758 1.0370 1.0489  cov 0.7098 0.7197 0.7093 0.7270 0.7229
+    W2 2017-18     q 0.8274 0.9333 0.8766 0.8030 0.8366  cov 0.6404 0.6744 0.6263 0.6431 0.6467
+    W3 2019-20     q 0.9393 1.0259 1.0849 1.0083 0.9937  cov 0.6807 0.7034 0.7138 0.7170 0.7039
+
+  seed-paired differences against W0 (the primary interval):
+    W1 <=2016 − W0 all : 0.0250 ± 0.0031   per seed [np.float64(0.029), np.float64(0.0227), np.float64(0.0281), np.float64(0.0245), np.float64(0.0209)]
+    W2 2017-18 − W0 all : -0.0465 ± 0.0136   per seed [np.float64(-0.0404), np.float64(-0.0227), np.float64(-0.0549), np.float64(-0.0594), np.float64(-0.0553)]
+    W3 2019-20 − W0 all : 0.0111 ± 0.0119   per seed [np.float64(0.0), np.float64(0.0063), np.float64(0.0327), np.float64(0.0145), np.float64(0.0018)]
+
+  conditional coverage by similarity bin — axis (a) vs proper-train, per seed:
+    W0 all         [0.00,0.35) 0.6617 ± 0.0417 n=409 | [0.35,0.45) 0.6373 ± 0.0349 n=651 | [0.45,0.60) 0.6748 ± 0.0106 n=467 | [0.60,1.01) 0.7784 ± 0.0156 n=676
+    W1 <=2016      [0.00,0.35) 0.6879 ± 0.0388 n=409 | [0.35,0.45) 0.6681 ± 0.0280 n=651 | [0.45,0.60) 0.7002 ± 0.0107 n=467 | [0.60,1.01) 0.7971 ± 0.0111 n=676
+    W2 2017-18     [0.00,0.35) 0.6177 ± 0.0491 n=409 | [0.35,0.45) 0.5871 ± 0.0274 n=651 | [0.45,0.60) 0.6157 ± 0.0204 n=467 | [0.60,1.01) 0.7420 ± 0.0269 n=676
+    W3 2019-20     [0.00,0.35) 0.6734 ± 0.0310 n=409 | [0.35,0.45) 0.6504 ± 0.0391 n=651 | [0.45,0.60) 0.6862 ± 0.0210 n=467 | [0.60,1.01) 0.7870 ± 0.0148 n=676
+
+  conditional coverage by similarity bin — axis (b) vs the whole train fold:
+    W0 all         [0.00,0.35) 0.6852 ± 0.0173 n=338 | [0.35,0.45) 0.6164 ± 0.0163 n=648 | [0.45,0.60) 0.6803 ± 0.0111 n=498 | [0.60,1.01) 0.7734 ± 0.0163 n=721
+    W1 <=2016      [0.00,0.35) 0.7101 ± 0.0188 n=338 | [0.35,0.45) 0.6475 ± 0.0121 n=648 | [0.45,0.60) 0.7076 ± 0.0100 n=498 | [0.60,1.01) 0.7914 ± 0.0120 n=721
+    W2 2017-18     [0.00,0.35) 0.6426 ± 0.0278 n=338 | [0.35,0.45) 0.5654 ± 0.0185 n=648 | [0.45,0.60) 0.6261 ± 0.0135 n=498 | [0.60,1.01) 0.7343 ± 0.0267 n=721
+    W3 2019-20     [0.00,0.35) 0.6953 ± 0.0135 n=338 | [0.35,0.45) 0.6302 ± 0.0176 n=648 | [0.45,0.60) 0.6928 ± 0.0204 n=498 | [0.60,1.01) 0.7814 ± 0.0159 n=721
+
+  WINDOW-INVARIANT (the model is the same in all four arms, so these are one number per isoform, not four):
+    1-NN baseline over the WHOLE train fold, allowed to memorise (G18, as scripts/reliability_harness.py does it): {'mae': 0.8331972789115646, 'spearman': 0.6239024427265553, 'n': 2205}
+    model for comparison, seed 0: MAE 0.796
+    risk–coverage, rejecting the least similar to proper-train first (seed 0; reject-rate:MAE of what is kept): 0.0:0.796 0.1:0.788 0.2:0.800 0.3:0.800 0.4:0.791 0.5:0.766 0.6:0.754 0.7:0.756 0.8:0.676 0.9:0.514
+
+  worst Murcko scaffold clusters of the scored fold, seed 0 (min 15):
+    W0 all         worst5 c1ccc(-c2ccc3ncncc3c 0.000 n=15 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | c1cncc(-c2cc3ncccc3c 0.143 n=21 | c1cc2c(NC3CCNCC3)c(- 0.167 n=18 | c1cc(-c2cnn(C3CNC3)c 0.176 n=17
+                   worst 0.000 · median 0.625 · best 1.000  (24 clusters ≥ 15)
+    W1 <=2016      worst5 c1ccc(-c2ccc3ncncc3c 0.000 n=15 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | c1cc2c(NC3CCNCC3)c(- 0.167 n=18 | c1cncc(-c2cc3ncccc3c 0.190 n=21 | c1cc(-c2cnn(C3CNC3)c 0.235 n=17
+                   worst 0.000 · median 0.625 · best 1.000  (24 clusters ≥ 15)
+    W2 2017-18     worst5 c1ccc(-c2ccc3ncncc3c 0.000 n=15 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | c1cc2c(NC3CCNCC3)c(- 0.111 n=18 | c1cc(-c2cnn(C3CNC3)c 0.118 n=17 | c1cncc(-c2cc3ncccc3c 0.143 n=21
+                   worst 0.000 · median 0.514 · best 1.000  (24 clusters ≥ 15)
+    W3 2019-20     worst5 c1ccc(-c2ccc3ncncc3c 0.000 n=15 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | c1cncc(-c2cc3ncccc3c 0.143 n=21 | c1cc2c(NC3CCNCC3)c(- 0.167 n=18 | c1cc(-c2cnn(C3CNC3)c 0.176 n=17
+                   worst 0.000 · median 0.625 · best 1.000  (24 clusters ≥ 15)
+
+  SECONDARY — 1000-resample 90 % intervals on the seed-mean coverage, resample index sets shared across the four arms:
+    arm            by molecule                by Murcko cluster  (the cluster width is the honest one: label blocks, §3b④)
+    W0 all         [0.6774, 0.7074]         [0.6581, 0.7257]
+    W1 <=2016      [0.7026, 0.7320]         [0.6838, 0.7503]
+    W2 2017-18     [0.6305, 0.6613]         [0.6095, 0.6813]
+    W3 2019-20     [0.6887, 0.7182]         [0.6700, 0.7372]
+
+  SECONDARY — 90 % intervals on the DIFFERENCE against W0, taken on the paired draws (§4d.1). The per-arm intervals above must NOT be read as a difference test: the arms score the same rows.
+    W1 <=2016 − W0 all : by molecule [+0.0224, +0.0280] · by cluster [+0.0220, +0.0282]
+    W2 2017-18 − W0 all : by molecule [-0.0504, -0.0430] · by cluster [-0.0514, -0.0417]
+    W3 2019-20 − W0 all : by molecule [+0.0093, +0.0128] · by cluster [+0.0092, +0.0133]
+==============================================================================
+JAK2  —  train fold 10008 · sealed eval fold 2310
+  eval-fold label blocks (§18g, one population for all four arms): 0.102 · top5 [(7.26, 89), (6.26, 66), (5.0, 30), (8.7, 27), (9.26, 24)]
+  deployed q = 1.2003  — REFERENCE LINE ONLY: its calibration set sits inside this fold (§18a), it cannot score it.
+  seed 0: proper-train 7506 ∩ eval = 0 · calibration quarter 2502 ∩ eval = 0 · skeleton(14) overlap ptr 34 / cal 7 — REPORTED, never used in a conclusion (§18h)
+  seed 1: proper-train 7506 ∩ eval = 0 · calibration quarter 2502 ∩ eval = 0 · skeleton(14) overlap ptr 32 / cal 9 — REPORTED, never used in a conclusion (§18h)
+  seed 2: proper-train 7506 ∩ eval = 0 · calibration quarter 2502 ∩ eval = 0 · skeleton(14) overlap ptr 32 / cal 9 — REPORTED, never used in a conclusion (§18h)
+  seed 3: proper-train 7506 ∩ eval = 0 · calibration quarter 2502 ∩ eval = 0 · skeleton(14) overlap ptr 29 / cal 12 — REPORTED, never used in a conclusion (§18h)
+  seed 4: proper-train 7506 ∩ eval = 0 · calibration quarter 2502 ∩ eval = 0 · skeleton(14) overlap ptr 31 / cal 10 — REPORTED, never used in a conclusion (§18h)
+
+  arm            coverage (seed mean ± sd)    q (seed mean ± sd)       n per seed                   cal label blocks
+  W0 all         0.6466 ± 0.0162              1.0814 ± 0.0220          [2502, 2502, 2502, 2502, 2502] 0.1050 ± 0.0099
+  W1 <=2016      0.6593 ± 0.0111              1.1118 ± 0.0430          [1098, 1308, 1432, 1421, 1191] 0.0749 ± 0.0093
+  W2 2017-18     0.6325 ± 0.0426              1.0578 ± 0.0573          [667, 683, 582, 491, 582]    0.1667 ± 0.0252
+  W3 2019-20     0.6190 ± 0.0261              1.0258 ± 0.0495          [737, 511, 488, 590, 729]    0.3004 ± 0.0402
+  per-seed q and coverage (so the q-to-coverage step can be checked seed by seed — under C coverage moves only by q moving):
+    W0 all         q 1.0848 1.0383 1.0905 1.0984 1.0951  cov 0.6701 0.6372 0.6242 0.6424 0.6589
+    W1 <=2016      q 1.0848 1.0470 1.1540 1.1622 1.1110  cov 0.6701 0.6411 0.6519 0.6680 0.6654
+    W2 2017-18     q 1.1514 1.0899 0.9885 1.0190 1.0405  cov 0.6961 0.6580 0.5732 0.6030 0.6320
+    W3 2019-20     q 1.0195 0.9493 1.0409 1.0157 1.1034  cov 0.6377 0.5957 0.5996 0.6009 0.6615
+
+  seed-paired differences against W0 (the primary interval):
+    W1 <=2016 − W0 all : 0.0127 ± 0.0116   per seed [np.float64(0.0), np.float64(0.0039), np.float64(0.0277), np.float64(0.0255), np.float64(0.0065)]
+    W2 2017-18 − W0 all : -0.0141 ± 0.0316   per seed [np.float64(0.026), np.float64(0.0208), np.float64(-0.0511), np.float64(-0.0394), np.float64(-0.0268)]
+    W3 2019-20 − W0 all : -0.0275 ± 0.0163   per seed [np.float64(-0.0325), np.float64(-0.0416), np.float64(-0.0247), np.float64(-0.0416), np.float64(0.0026)]
+
+  conditional coverage by similarity bin — axis (a) vs proper-train, per seed:
+    W0 all         [0.00,0.35) 0.5240 ± 0.0300 n=376 | [0.35,0.45) 0.5900 ± 0.0475 n=690 | [0.45,0.60) 0.7378 ± 0.0238 n=499 | [0.60,1.01) 0.6989 ± 0.0151 n=743
+    W1 <=2016      [0.00,0.35) 0.5358 ± 0.0289 n=376 | [0.35,0.45) 0.6033 ± 0.0379 n=690 | [0.45,0.60) 0.7527 ± 0.0228 n=499 | [0.60,1.01) 0.7098 ± 0.0190 n=743
+    W2 2017-18     [0.00,0.35) 0.5132 ± 0.0544 n=376 | [0.35,0.45) 0.5743 ± 0.0743 n=690 | [0.45,0.60) 0.7251 ± 0.0381 n=499 | [0.60,1.01) 0.6829 ± 0.0256 n=743
+    W3 2019-20     [0.00,0.35) 0.4934 ± 0.0344 n=376 | [0.35,0.45) 0.5619 ± 0.0521 n=690 | [0.45,0.60) 0.7105 ± 0.0351 n=499 | [0.60,1.01) 0.6729 ± 0.0253 n=743
+
+  conditional coverage by similarity bin — axis (b) vs the whole train fold:
+    W0 all         [0.00,0.35) 0.4991 ± 0.0148 n=319 | [0.35,0.45) 0.5881 ± 0.0436 n=672 | [0.45,0.60) 0.7273 ± 0.0155 n=512 | [0.60,1.01) 0.7024 ± 0.0136 n=807
+    W1 <=2016      [0.00,0.35) 0.5116 ± 0.0149 n=319 | [0.35,0.45) 0.6021 ± 0.0331 n=672 | [0.45,0.60) 0.7410 ± 0.0131 n=512 | [0.60,1.01) 0.7135 ± 0.0199 n=807
+    W2 2017-18     [0.00,0.35) 0.4909 ± 0.0451 n=319 | [0.35,0.45) 0.5711 ± 0.0740 n=672 | [0.45,0.60) 0.7133 ± 0.0347 n=512 | [0.60,1.01) 0.6882 ± 0.0219 n=807
+    W3 2019-20     [0.00,0.35) 0.4690 ± 0.0237 n=319 | [0.35,0.45) 0.5583 ± 0.0462 n=672 | [0.45,0.60) 0.7020 ± 0.0250 n=512 | [0.60,1.01) 0.6763 ± 0.0258 n=807
+
+  WINDOW-INVARIANT (the model is the same in all four arms, so these are one number per isoform, not four):
+    1-NN baseline over the WHOLE train fold, allowed to memorise (G18, as scripts/reliability_harness.py does it): {'mae': 0.9902987012987013, 'spearman': 0.49037318885696374, 'n': 2310}
+    model for comparison, seed 0: MAE 0.929
+    risk–coverage, rejecting the least similar to proper-train first (seed 0; reject-rate:MAE of what is kept): 0.0:0.929 0.1:0.903 0.2:0.908 0.3:0.910 0.4:0.910 0.5:0.899 0.6:0.929 0.7:0.917 0.8:0.709 0.9:0.581
+
+  worst Murcko scaffold clusters of the scored fold, seed 0 (min 15):
+    W0 all         worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=24 | c1ccc(Nc2ccnc(Nc3cn[ 0.062 n=16 | O=C(Nc1ccc2cnccc2c1) 0.118 n=17 | c1cnc(Nc2cn[nH]c2)nc 0.158 n=19
+                   worst 0.000 · median 0.550 · best 0.950  (22 clusters ≥ 15)
+    W1 <=2016      worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=24 | c1ccc(Nc2ccnc(Nc3cn[ 0.062 n=16 | O=C(Nc1ccc2cnccc2c1) 0.118 n=17 | c1cnc(Nc2cn[nH]c2)nc 0.158 n=19
+                   worst 0.000 · median 0.550 · best 0.950  (22 clusters ≥ 15)
+    W2 2017-18     worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=24 | c1ccc(Nc2ccnc(Nc3cn[ 0.062 n=16 | O=C(Nc1ccc2cnccc2c1) 0.118 n=17 | c1cnc(Nc2cn[nH]c2)nc 0.158 n=19
+                   worst 0.000 · median 0.667 · best 1.000  (22 clusters ≥ 15)
+    W3 2019-20     worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=24 | c1ccc(Nc2ccnc(Nc3cn[ 0.000 n=16 | c1cnc(Nc2cn[nH]c2)nc 0.105 n=19 | O=C(Nc1ccc2cnccc2c1) 0.118 n=17
+                   worst 0.000 · median 0.550 · best 0.950  (22 clusters ≥ 15)
+
+  SECONDARY — 1000-resample 90 % intervals on the seed-mean coverage, resample index sets shared across the four arms:
+    arm            by molecule                by Murcko cluster  (the cluster width is the honest one: label blocks, §3b④)
+    W0 all         [0.6320, 0.6600]         [0.6127, 0.6801]
+    W1 <=2016      [0.6445, 0.6730]         [0.6254, 0.6923]
+    W2 2017-18     [0.6178, 0.6466]         [0.5990, 0.6657]
+    W3 2019-20     [0.6042, 0.6326]         [0.5858, 0.6520]
+
+  SECONDARY — 90 % intervals on the DIFFERENCE against W0, taken on the paired draws (§4d.1). The per-arm intervals above must NOT be read as a difference test: the arms score the same rows.
+    W1 <=2016 − W0 all : by molecule [+0.0111, +0.0145] · by cluster [+0.0109, +0.0145]
+    W2 2017-18 − W0 all : by molecule [-0.0168, -0.0113] · by cluster [-0.0169, -0.0114]
+    W3 2019-20 − W0 all : by molecule [-0.0304, -0.0246] · by cluster [-0.0310, -0.0244]
+==============================================================================
+JAK3  —  train fold 5025 · sealed eval fold 2192
+  eval-fold label blocks (§18g, one population for all four arms): 0.281 · top5 [(9.26, 259), (7.26, 107), (5.0, 87), (6.26, 84), (8.0, 79)]
+  deployed q = 1.2088  — REFERENCE LINE ONLY: its calibration set sits inside this fold (§18a), it cannot score it.
+  seed 0: proper-train 3769 ∩ eval = 0 · calibration quarter 1256 ∩ eval = 0 · skeleton(14) overlap ptr 46 / cal 9 — REPORTED, never used in a conclusion (§18h)
+  seed 1: proper-train 3769 ∩ eval = 0 · calibration quarter 1256 ∩ eval = 0 · skeleton(14) overlap ptr 37 / cal 18 — REPORTED, never used in a conclusion (§18h)
+  seed 2: proper-train 3769 ∩ eval = 0 · calibration quarter 1256 ∩ eval = 0 · skeleton(14) overlap ptr 38 / cal 17 — REPORTED, never used in a conclusion (§18h)
+  seed 3: proper-train 3769 ∩ eval = 0 · calibration quarter 1256 ∩ eval = 0 · skeleton(14) overlap ptr 38 / cal 17 — REPORTED, never used in a conclusion (§18h)
+  seed 4: proper-train 3769 ∩ eval = 0 · calibration quarter 1256 ∩ eval = 0 · skeleton(14) overlap ptr 42 / cal 13 — REPORTED, never used in a conclusion (§18h)
+
+  arm            coverage (seed mean ± sd)    q (seed mean ± sd)       n per seed                   cal label blocks
+  W0 all         0.5374 ± 0.0222              1.2405 ± 0.0442          [1256, 1256, 1256, 1256, 1256] 0.1830 ± 0.0381
+  W1 <=2016      0.5609 ± 0.0201              1.2995 ± 0.0213          [677, 589, 778, 747, 668]    0.0796 ± 0.0150
+  W2 2017-18     0.5361 ± 0.0304              1.2372 ± 0.1036          [386, 257, 230, 313, 368]    0.4395 ± 0.1083
+  W3 2019-20     0.5068 ± 0.0736              1.1694 ± 0.1674          [193, 410, 248, 196, 220]    0.2969 ± 0.0820
+  per-seed q and coverage (so the q-to-coverage step can be checked seed by seed — under C coverage moves only by q moving):
+    W0 all         q 1.2313 1.2151 1.1786 1.2724 1.3053  cov 0.5680 0.5214 0.5082 0.5319 0.5575
+    W1 <=2016      q 1.2964 1.3333 1.3015 1.2663 1.2999  cov 0.5899 0.5725 0.5561 0.5292 0.5566
+    W2 2017-18     q 1.0982 1.2735 1.1463 1.2790 1.3890  cov 0.5151 0.5488 0.4964 0.5351 0.5853
+    W3 2019-20     q 1.2353 0.9617 0.9835 1.3801 1.2861  cov 0.5680 0.3992 0.4380 0.5785 0.5502
+
+  seed-paired differences against W0 (the primary interval):
+    W1 <=2016 − W0 all : 0.0234 ± 0.0230   per seed [np.float64(0.0219), np.float64(0.0511), np.float64(0.0479), np.float64(-0.0027), np.float64(-0.0009)]
+    W2 2017-18 − W0 all : -0.0013 ± 0.0299   per seed [np.float64(-0.0529), np.float64(0.0274), np.float64(-0.0119), np.float64(0.0032), np.float64(0.0278)]
+    W3 2019-20 − W0 all : -0.0307 ± 0.0590   per seed [np.float64(0.0), np.float64(-0.1223), np.float64(-0.0703), np.float64(0.0465), np.float64(-0.0073)]
+
+  conditional coverage by similarity bin — axis (a) vs proper-train, per seed:
+    W0 all         [0.00,0.35) 0.6291 ± 0.0337 n=377 | [0.35,0.45) 0.3856 ± 0.0319 n=681 | [0.45,0.60) 0.5236 ± 0.0351 n=555 | [0.60,1.01) 0.6723 ± 0.0650 n=577
+    W1 <=2016      [0.00,0.35) 0.6510 ± 0.0246 n=377 | [0.35,0.45) 0.4111 ± 0.0389 n=681 | [0.45,0.60) 0.5420 ± 0.0430 n=555 | [0.60,1.01) 0.6989 ± 0.0484 n=577
+    W2 2017-18     [0.00,0.35) 0.6286 ± 0.0479 n=377 | [0.35,0.45) 0.3834 ± 0.0264 n=681 | [0.45,0.60) 0.5239 ± 0.0580 n=555 | [0.60,1.01) 0.6705 ± 0.0555 n=577
+    W3 2019-20     [0.00,0.35) 0.6070 ± 0.0763 n=377 | [0.35,0.45) 0.3540 ± 0.0735 n=681 | [0.45,0.60) 0.4943 ± 0.0498 n=555 | [0.60,1.01) 0.6354 ± 0.1180 n=577
+
+  conditional coverage by similarity bin — axis (b) vs the whole train fold:
+    W0 all         [0.00,0.35) 0.6305 ± 0.0291 n=321 | [0.35,0.45) 0.3897 ± 0.0324 n=643 | [0.45,0.60) 0.5278 ± 0.0136 n=587 | [0.60,1.01) 0.6477 ± 0.0404 n=641
+    W1 <=2016      [0.00,0.35) 0.6517 ± 0.0105 n=321 | [0.35,0.45) 0.4171 ± 0.0319 n=643 | [0.45,0.60) 0.5455 ± 0.0219 n=587 | [0.60,1.01) 0.6736 ± 0.0380 n=641
+    W2 2017-18     [0.00,0.35) 0.6287 ± 0.0405 n=321 | [0.35,0.45) 0.3879 ± 0.0404 n=643 | [0.45,0.60) 0.5278 ± 0.0303 n=587 | [0.60,1.01) 0.6462 ± 0.0373 n=641
+    W3 2019-20     [0.00,0.35) 0.6069 ± 0.0877 n=321 | [0.35,0.45) 0.3586 ± 0.0743 n=643 | [0.45,0.60) 0.4995 ± 0.0616 n=587 | [0.60,1.01) 0.6119 ± 0.0874 n=641
+
+  WINDOW-INVARIANT (the model is the same in all four arms, so these are one number per isoform, not four):
+    1-NN baseline over the WHOLE train fold, allowed to memorise (G18, as scripts/reliability_harness.py does it): {'mae': 0.9696806569343066, 'spearman': 0.46884518697384364, 'n': 2192}
+    model for comparison, seed 0: MAE 1.183
+    risk–coverage, rejecting the least similar to proper-train first (seed 0; reject-rate:MAE of what is kept): 0.0:1.183 0.1:1.186 0.2:1.195 0.3:1.152 0.4:1.087 0.5:1.019 0.6:0.963 0.7:0.893 0.8:0.741 0.9:0.510
+
+  worst Murcko scaffold clusters of the scored fold, seed 0 (min 15):
+    W0 all         worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=23 | c1ccc(-c2cc(OCC3CNC3 0.000 n=18 | O=c1ccc2cnc(Nc3ccc(N 0.031 n=32 | O=c1ccc2cnc(Nc3cn[nH 0.050 n=20
+                   worst 0.000 · median 0.426 · best 1.000  (23 clusters ≥ 15)
+    W1 <=2016      worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=23 | c1ccc(-c2cc(OCC3CNC3 0.000 n=18 | O=c1ccc2cnc(Nc3ccc(N 0.031 n=32 | O=c1ccc2cnc(Nc3cn[nH 0.050 n=20
+                   worst 0.000 · median 0.467 · best 1.000  (23 clusters ≥ 15)
+    W2 2017-18     worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=23 | c1ccc(-c2cc(OCC3CNC3 0.000 n=18 | O=c1ccc2cnc(Nc3cn[nH 0.000 n=20 | O=c1ccc2cnc(Nc3ccc(N 0.000 n=32
+                   worst 0.000 · median 0.303 · best 1.000  (23 clusters ≥ 15)
+    W3 2019-20     worst5 O=S(=O)(CC1CC(Nc2ncn 0.000 n=19 | O=S(=O)(CC1CC(Nc2ncn 0.000 n=23 | c1ccc(-c2cc(OCC3CNC3 0.000 n=18 | O=c1ccc2cnc(Nc3ccc(N 0.031 n=32 | O=c1ccc2cnc(Nc3cn[nH 0.050 n=20
+                   worst 0.000 · median 0.426 · best 1.000  (23 clusters ≥ 15)
+
+  SECONDARY — 1000-resample 90 % intervals on the seed-mean coverage, resample index sets shared across the four arms:
+    arm            by molecule                by Murcko cluster  (the cluster width is the honest one: label blocks, §3b④)
+    W0 all         [0.5223, 0.5536]         [0.4918, 0.5850]
+    W1 <=2016      [0.5458, 0.5768]         [0.5156, 0.6096]
+    W2 2017-18     [0.5213, 0.5520]         [0.4908, 0.5846]
+    W3 2019-20     [0.4916, 0.5223]         [0.4641, 0.5526]
+
+  SECONDARY — 90 % intervals on the DIFFERENCE against W0, taken on the paired draws (§4d.1). The per-arm intervals above must NOT be read as a difference test: the arms score the same rows.
+    W1 <=2016 − W0 all : by molecule [+0.0209, +0.0260] · by cluster [+0.0208, +0.0262]
+    W2 2017-18 − W0 all : by molecule [-0.0035, +0.0011] · by cluster [-0.0036, +0.0011]
+    W3 2019-20 − W0 all : by molecule [-0.0343, -0.0274] · by cluster [-0.0354, -0.0257]
+
+==============================================================================
+Wrote nothing. The sealed fold was scored, not modified.
