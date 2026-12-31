@@ -172,6 +172,19 @@ def test_l_suppresses_exactly_the_designed_bands(isoform, nn_sim, expected):
                          refuted_by_seal=False) == expected
 
 
+def test_l_suppression_set_matches_the_design_table():
+    """DoD: JAK1 none / JAK2 two / JAK3 two — on the (b) axis alone.
+
+    This is the table in the signed design §결정 2. It is separate from the grade:
+    JAK3 shows no interval in any band because it fails (a), and these two bands
+    are the ones *L* suppresses. Asserting it here keeps the design's own table
+    checkable without claiming JAK3 ever shows an interval.
+    """
+    suppressed = {iso: tuple(i for i, cov in enumerate(cells) if cov < verdict.L)
+                  for iso, cells in verdict.BAND_COVERAGE.items()}
+    assert suppressed == {"JAK1": (), "JAK2": (0, 1), "JAK3": (1, 2)}
+
+
 def test_interval_is_shown_only_for_covered():
     assert verdict.shows_interval(verdict.COVERED)
     assert not verdict.shows_interval(verdict.EVIDENCE_BESIDE)
@@ -274,21 +287,25 @@ def test_a_sealed_negative_molecule_is_refuted_on_its_sealed_isoform():
     assert cell.reason == verdict.REASON_SEALED_NEGATIVE
 
 
-def test_a_known_active_gets_graded_without_a_reason_code():
+RUXOLITINIB = "CC[C@@H](CC#N)n1cc(-c2ncnc3[nH]ccc23)cn1"   # tests/test_app_smoke.py's probe
+
+
+def test_a_training_set_molecule_grades_per_isoform():
+    """nn_sim 1.000 sits in [0.60,1.01): JAK1 0.778 and JAK2 0.699 clear L, JAK3
+    fails (a). No reason code, because none of the three is insufficient."""
     from src.panels import JAK
-    out = verdict.grade_isoforms(
-        "CC1(C)CC(=O)NC1=O", {i: 0.5 for i in JAK.isoforms}, JAK)   # any parsable structure
-    for cell in out.values():
-        assert cell.grade in {verdict.COVERED, verdict.EVIDENCE_BESIDE,
-                              verdict.INSUFFICIENT}
-        assert (cell.reason is None) == (cell.grade != verdict.INSUFFICIENT)
+    out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
+    assert {i: c.grade for i, c in out.items()} == {
+        "JAK1": verdict.COVERED, "JAK2": verdict.COVERED,
+        "JAK3": verdict.EVIDENCE_BESIDE}
+    assert all(c.reason is None for c in out.values())
 
 
 def test_show_interval_tracks_the_grade():
     from src.panels import JAK
-    out = verdict.grade_isoforms("CC1(C)CC(=O)NC1=O", {i: 0.5 for i in JAK.isoforms}, JAK)
-    for cell in out.values():
-        assert cell.show_interval == (cell.grade == verdict.COVERED)
+    out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
+    assert {i: c.show_interval for i, c in out.items()} == {
+        "JAK1": True, "JAK2": True, "JAK3": False}
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -356,15 +373,18 @@ def test_app_holds_no_coverage_constants():
 ```
 
 ```python
-# tests/test_app_smoke.py — 기존 AppTest 패턴 그대로
-def test_single_molecule_renders_the_grade_column():
-    at = AppTest.from_file(str(APP), default_timeout=300)
-    at.session_state["query"] = "CCO"          # 기존 테스트와 같은 구동 방식에 맞춘다
-    at.run()
+# tests/test_app_smoke.py — 기존 _app() / RUXOLITINIB 헬퍼를 그대로 쓴다
+def test_single_molecule_mode_grades_every_isoform_cell():
+    """Ruxolitinib is in the training set, so nn_sim is 1.000 on all three:
+    JAK1 and JAK2 land `covered`, JAK3 `evidence_beside` (it fails (a))."""
+    at = _app()
+    at.sidebar.segmented_control[0].set_value("Single molecule").run()
+    at.sidebar.text_input[0].set_value(RUXOLITINIB)
+    at.sidebar.button[0].click().run()
     assert not at.exception
-    text = "".join(str(e.value) for e in at.markdown) + "".join(
-        str(e.value) for e in at.caption)
-    assert "evidence_beside" in text or "covered" in text or "insufficient" in text
+    assert not at.error
+    grades = at.dataframe[0].value["verdict"].tolist()
+    assert grades == ["covered", "covered", "evidence_beside"]
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
