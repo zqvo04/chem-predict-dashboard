@@ -33,6 +33,54 @@ from .models.scaffold_split import scaffold_split
 SEEDS = (0, 1, 2, 3, 4)
 DEFAULT_ALPHA = 0.10          # 90% nominal coverage
 
+# --- what the nominal level is, and is not, verified against (R3) ------------ #
+#
+# The repository advertises a 90 % interval. R1 (STATE §18) and R3-0 (§20) established
+# that a clean reconstruction of the same procedure covers 0.54-0.69 across the 2021
+# time cut, and §18a established something sharper: the *deployed* half-width cannot be
+# scored on the sealed fold at all, because its own calibration set sits inside it. So
+# the honest correction is not a smaller number on the label -- 0.54-0.69 is the
+# harness's figure, not this interval's -- it is saying which population each verified
+# number belongs to and which question was never asked.
+#
+# Two constants per object. The CLAIM carries no figures and is what the app renders
+# (owner decision (a), design §5): the three anti-goals cannot hold together in one
+# caption that also quotes the reconstruction. The EVIDENCE carries the figures, their
+# populations and the script that produced them, and is what the documents duplicate.
+
+ISOFORM_CLAIM = (
+    "이 90 %는 **시간을 분리하지 않은 분할**에서 검증됐습니다 — 보정에 채점 대상 연도가 "
+    "포함돼 있습니다. 새 화학에서도 유지되는지는 이 구간에 대해 측정된 적이 없습니다."
+)
+
+ISOFORM_EVIDENCE = (
+    "검증된 값은 주변부 0.888–0.905이고, `conformal.evaluate_coverage`가 시드 0–4에서 "
+    "**다시 계산한** 값이지 배포 반폭의 값이 아니다. 모집단은 2021–2025를 포함한 **전 연도** "
+    "데이터셋의 스캐폴드 분할이라 시간 분리가 없다(보정 경로에 연도 필터가 없다); cal⊥test는 "
+    "`scaffold_split` 구조상 성립한다. 배포 반폭의 보정셋은 봉인 eval fold와 35.8 %"
+    "(1,358/3,797) 겹치므로(STATE §18a) **봉인 fold 전체로는 채점할 수 없고**, 겹치지 않는 나머지"
+    "에서의 채점은 §20f.11의 열린 예산 결정을 기다린다. 같은 방법을 깨끗한 분할로 재구성하면 "
+    "2021–2025에서 0.54–0.69, 유사도 구간별로는 0.39–0.78이다(STATE §18b · §20b · §20d) — "
+    "**이것은 하니스 재구성의 수치이지 배포 구간의 수치가 아니다**(§18f). 라벨 블록 하나가 "
+    "아이소폼 커버리지를 ±5~7 포인트 움직이고 배제 규칙은 열린 오너 결정이므로(§18g · §20f.9), "
+    "위 수치 전부가 그 폭만큼의 상한 아래 있다."
+)
+
+GAP_CLAIM = (
+    "gap 구간의 90 %는 **cross-measured 집합의 스캐폴드 분할**에서 검증됐습니다. 시간 컷을 "
+    "넘는 전향적 타당성은 한 번도 채점된 적이 없습니다."
+)
+
+GAP_EVIDENCE = (
+    "검증된 값은 주변부 0.896이고, 출하되는 scaled arm의 구간별 값은 [0.00,0.35) 0.921 · "
+    "[0.35,0.45) 1.000 · [0.45,0.60) 0.938 · [0.60,1.00] 0.889이다(VALIDATION STEP 14). "
+    "0.889는 **숫자가 가장 낮은** 구간이지 유사도가 가장 낮은 구간이 아니다 — 와이드 스크린이 "
+    "실제로 도는 저유사도 대역은 0.921이다. n이 15 미만인 칸은 빠지므로 \"최악\"은 "
+    "\"보고된 것 중 최악\"이다. 모집단은 cross-measured 집합의 스캐폴드 test fold로, 아이소폼 "
+    "데이터셋보다 작고 다르게 선택됐다(선택 편향은 STATE §14). **전향적으로는 미채점이다** — "
+    "R1도 R3-0도 아이소폼만 쟀다."
+)
+
 QUANTILES_FILE = "conformal_quantiles.json"
 
 
