@@ -118,3 +118,18 @@ def test_both_modes_show_the_leakage_check():
     at.sidebar.button[0].click().run()
     assert not at.exception
     assert any("leakage" in text.lower() for text in _texts(at))
+
+
+def test_single_molecule_mode_grades_every_isoform_cell():
+    """Ruxolitinib's nearest training neighbour sits in the top similarity band on
+    all three isoforms (0.815 on JAK1/JAK2, 0.661 on JAK3 against the committed
+    assets), so JAK1 and JAK2 land `covered` and JAK3 `evidence_beside` — JAK3
+    fails the per-isoform check and no similarity can lift it past that."""
+    at = _app()
+    at.sidebar.segmented_control[0].set_value("Single molecule").run()
+    at.sidebar.text_input[0].set_value(RUXOLITINIB)
+    at.sidebar.button[0].click().run()
+    assert not at.exception
+    assert not at.error
+    grades = at.dataframe[0].value["verdict"].tolist()
+    assert grades == ["covered", "covered", "evidence_beside"]

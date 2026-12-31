@@ -201,3 +201,25 @@ def test_a_panel_without_a_seal_is_not_refuted(monkeypatch):
     out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
     assert out["JAK1"].grade == verdict.COVERED
     assert all(c.reason is None for c in out.values())
+
+
+# --- string tripwires on app.py ------------------------------------------- #
+
+def _app_text() -> str:
+    from pathlib import Path
+    return (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
+
+
+def test_app_never_names_the_rejected_vocabulary():
+    """Global Constraints / STATE §18f: the screen may not claim the lookup wins."""
+    text = _app_text()
+    assert "lookup_better" not in text
+    for banned in ("beats the model", "lookup wins", "1-NN beats"):
+        assert banned not in text, banned
+
+
+def test_app_holds_no_coverage_constants():
+    """Global Constraints — the §18d figures live in src/verdict.py only."""
+    text = _app_text()
+    for fig in ("0.662", "0.637", "0.524", "0.590", "0.386", "0.738", "0.672", "0.699"):
+        assert fig not in text, fig

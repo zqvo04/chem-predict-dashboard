@@ -53,6 +53,17 @@ def _evidence_card(smiles: str, panel_name: str) -> list[str]:
 
 
 @st.cache_data(show_spinner=False)
+def _verdicts(smiles: str, panel_name: str, nn_sims: dict[str, float]) -> dict:
+    """Each isoform cell's grade (L3). Keyed by panel *name* for the same reason
+    `_evidence_card` is: a PanelSpec holds Paths, which Streamlit's hasher has no
+    reason to treat as stable. `src.verdict` pulls in RDKit through `src.evidence`,
+    so the import stays inside the body like every other `src` import here."""
+    from src.panels import get_panel
+    from src.verdict import grade_isoforms
+    return grade_isoforms(smiles, nn_sims, get_panel(panel_name))
+
+
+@st.cache_data(show_spinner=False)
 def _stylesheet() -> str:
     return "\n".join((_ASSETS / name).read_text(encoding="utf-8")
                      for name in ("tokens.css", "app.css"))
@@ -746,7 +757,7 @@ def render_single(query: str) -> None:
     from src.funnel import screen_to_contract
     from src.panels import DEFAULT_PANEL
     from src.selectivity import OFFS, POTENCY_FLOOR, TARGET
-
+    from src.verdict import COVERED, INSUFFICIENT
     section_head(
         "Score one molecule",
         f"The same Tier-1 and Tier-2 scoring the wide screen runs, on a single "
@@ -798,14 +809,38 @@ def render_single(query: str) -> None:
     # conditions). Reporting the rank first keeps the headline on the claim the
     # evidence actually supports.
     gap, lo, hi = float(row["gap"]), float(row["gap_lo"]), float(row["gap_hi"])
+
+    # L3: each isoform cell's grade. The grade governs what this screen prints — an
+    # `insufficient` cell has no evidence standing behind its number, or a sealed
+    # measurement refuting it, so the number is withheld and the reason takes its
+    # place. The regressors still emit the value; it is this screen that declines
+    # to quote it.
+    nn_sims = {i: float(row[f"nn_sim_{i}"]) for i in (TARGET, *OFFS)}
+
+    def _why_not(cell) -> str:
+        """Why an `insufficient` cell shows no number, in the cell's own words.
+
+        The design names two reason codes and no third, so a cell that is
+        `insufficient` for a cause they do not cover — a similarity sitting in no
+        measured band — says that in plain words rather than inventing a code.
+        """
+        return cell.reason or "no measured coverage band for this similarity"
+
+    verdicts = _verdicts(smiles, DEFAULT_PANEL.name, nn_sims)
+    target_cell = verdicts[TARGET]
+    target_pred = ("—" if target_cell.grade == INSUFFICIENT
+                   else f"{row[f'pred_{TARGET}']:.2f}")
+    target_sub = (
+        f"no number: {_why_not(target_cell)}" if target_cell.grade == INSUFFICIENT else
+        f"floor {POTENCY_FLOOR:.1f} — {'clears' if row['meets_floor'] else 'below'}. "
+        "A coarse screen, not a potency claim: measured on 414 known non-binders "
+        "this floor passes 80.7 % of them (and 99.4 % of real actives)")
+
     stat_row([
         ("Gap percentile", f"{percentile:.1f}",
          f"rank by gap S among the {n_ref} molecules clearing the binder gate"),
         ("Gap S", f"{gap:+.2f}", "log-units over the worst off-isoform"),
-        (f"pred {TARGET}", f"{row[f'pred_{TARGET}']:.2f}",
-         f"floor {POTENCY_FLOOR:.1f} — {'clears' if row['meets_floor'] else 'below'}. "
-         "A coarse screen, not a potency claim: measured on 414 known non-binders "
-         "this floor passes 80.7 % of them (and 99.4 % of real actives)"),
+        (f"pred {TARGET}", target_pred, target_sub),
         ("Domain", "in-domain" if row["in_domain"] else "uncertain",
          "both applicability signals agree" if row["in_domain"] else "a model is extrapolating"),
     ], accent_first=True)
@@ -876,19 +911,44 @@ def render_single(query: str) -> None:
         st.markdown("**Per-isoform prediction — confidence matrix**")
         st.caption("Tanimoto NN shaded by nearest-neighbour similarity to the training "
                     "set — the applicability-domain signal in fingerprint space.")
+        # What each grade in the `verdict` column means, so the column is readable
+        # without leaving the screen. JAK3's wording is the only form STATE §18f
+        # allows: the two comparisons were not run on the same training folds.
+        st.caption(
+            "**covered** — this isoform clears the model-versus-lookup check and the "
+            "molecule sits in a similarity band whose interval coverage was measured "
+            "at or above the signed threshold, so the cell shows its number and its "
+            "interval.  \n"
+            "**evidence_beside** — the number stands, the interval does not: either "
+            "the band's measured coverage is below that threshold, or the isoform "
+            "fails the check. On JAK3 the model does not clearly beat a lookup — not "
+            "the same conditions (STATE §18f), so the cell shows its number beside the "
+            "measured evidence and no interval.  \n"
+            "**insufficient** — nothing stands behind the number here, so it is "
+            "withheld and `why not` says why: no similar training molecule, a sealed "
+            "measurement that refutes it, or a similarity in no measured band."
+        )
+        iso_cells = [verdicts[i] for i in (TARGET, *OFFS)]
         iso_df = pd.DataFrame({
             "isoform": [TARGET, *OFFS],
-            "pred pChEMBL": [round(float(row[f"pred_{i}"]), 2) for i in (TARGET, *OFFS)],
-            "90% CI (scope below)": [f"[{row[f'lo_{i}']:.2f}, {row[f'hi_{i}']:.2f}]" for i in (TARGET, *OFFS)],
+            "verdict": [c.grade for c in iso_cells],
+            # Withheld as a string, not as NaN: a blank cell reads as a missing
+            # measurement, and what happened here is a refusal to quote one.
+            "pred pChEMBL": ["—" if c.grade == INSUFFICIENT else f"{float(row[f'pred_{i}']):.2f}"
+                             for i, c in zip((TARGET, *OFFS), iso_cells)],
+            "90% CI (scope below)": [f"[{row[f'lo_{i}']:.2f}, {row[f'hi_{i}']:.2f}]"
+                                     if c.show_interval else "—"
+                                     for i, c in zip((TARGET, *OFFS), iso_cells)],
             "Tanimoto NN": [round(float(row[f"nn_sim_{i}"]), 3) for i in (TARGET, *OFFS)],
             "in domain": ["yes" if row[f"in_domain_{i}"] else "no" for i in (TARGET, *OFFS)],
+            "why not": [_why_not(c) if c.grade == INSUFFICIENT else "—" for c in iso_cells],
         })
         # Intensity-mapped green — --color-safe (#019668) at an alpha scaled to the
         # similarity value itself, so the grid reads its own confidence at a glance.
         styled = iso_df.style.map(
             lambda v: f"background-color: rgba(1, 150, 104, {0.08 + 0.35 * min(1.0, max(0.0, v)):.2f})",
             subset=["Tanimoto NN"],
-        ).format({"pred pChEMBL": "{:.2f}", "Tanimoto NN": "{:.3f}"})
+        ).format({"Tanimoto NN": "{:.3f}"})
         st.dataframe(styled, width="stretch", hide_index=True)
         interval_disclosure(("isoform",))
 
@@ -897,8 +957,13 @@ def render_single(query: str) -> None:
     # committed assets and none of them reached the screen. The card is full width
     # rather than inside the column above because ten traceability fields per row do
     # not fit two thirds of one.
+    # Opened by default where a cell is not `covered`: that is where the interval
+    # has gone silent, and E1's whole purpose is to put the measured values in the
+    # place the interval used to occupy. The card reports whatever the nearest
+    # training molecules were measured at — it is not itself the grade's evidence.
     with st.expander("What supports this prediction — measured values of the nearest "
-                     "training molecules", expanded=False):
+                     "training molecules",
+                     expanded=any(c.grade != COVERED for c in verdicts.values())):
         st.markdown("\n\n".join(_evidence_card(smiles, DEFAULT_PANEL.name)))
 
     section_head("Property axes (MPO)",
