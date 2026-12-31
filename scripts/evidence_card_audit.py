@@ -15,9 +15,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from rdkit import Chem, RDLogger
+from rdkit import RDLogger
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.evidence import _training_keys  # noqa: E402
 from src.panels import get_panel  # noqa: E402
 
 RDLogger.DisableLog("rdApp.*")
@@ -67,7 +68,9 @@ def main() -> None:
     print("\nper isoform")
     for isoform, target in PANEL.chembl_ids.items():
         frame = pd.read_parquet(PANEL.root / "assets" / PANEL.name / f"{isoform}.parquet")
-        keys = [_inchikey(s) for s in frame["smi"]]
+        # The card's own key path, so the audit measures what the screen shows: the
+        # parent InChIKey (D13), not `MolToInchiKey` of the frame's spelling.
+        keys = list(_training_keys(PANEL, isoform))
         on_target = act[act["target_chembl_id"] == target]
         have = set(on_target["inchikey"])
         hit = sum(1 for k in keys if k in have)
@@ -80,11 +83,6 @@ def main() -> None:
               f"multi_assay_type={(sub.groupby('inchikey')['assay_type'].nunique() > 1).sum()} "
               f"multi_standard_type={(sub.groupby('inchikey')['standard_type'].nunique() > 1).sum()} "
               f"npz_fps={n_fps} aligned={n_fps == len(frame)}")
-
-
-def _inchikey(smiles: str) -> str | None:
-    mol = Chem.MolFromSmiles(smiles)
-    return None if mol is None else Chem.MolToInchiKey(mol)
 
 
 if __name__ == "__main__":

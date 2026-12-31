@@ -217,3 +217,35 @@ def test_recall_rows_say_which_isoform_they_belong_to():
     for iso in PANEL.isoforms:
         assert any(line.strip().startswith(f"{iso}:") for line in head), \
             f"{iso} rows are not labelled inside the recall block"
+
+
+# --- 최종 리뷰: 신원 키 (Critical) -------------------------------------------
+# JAK1 학습 프레임은 이 분자를 염산염으로 담고 있다. 날 InChIKey로는 모체와 다른
+# 키가 나와 회상 배지가 JAK1을 놓치고, 그 행의 실측값이 "없다"고 나온다.
+# 신원은 standardize.inchikey_of다 (D13, CLAUDE.md §5).
+SALT_PARENT_SMI = "CC(C)N(CCC(=O)c1ccc2ccccc2c1)Cc1ccccc1"
+SALT_IN_FRAME_SMI = "CC(C)N(CCC(=O)c1ccc2ccccc2c1)Cc1ccccc1.Cl"
+
+
+def test_recall_finds_a_training_row_stored_as_a_salt():
+    own = evidence.recall(SALT_PARENT_SMI, PANEL)
+    assert own is not None
+    assert "JAK1" in own.isoforms, own.isoforms
+    assert own.totals["JAK1"] >= 1
+
+
+def test_a_salt_in_the_training_frame_resolves_to_its_parents_measurements():
+    rows, total = evidence.measurements(
+        evidence.inchikey_of(SALT_IN_FRAME_SMI), PANEL.chembl_ids["JAK1"], PANEL)
+    assert total >= 1, "염산염 행이 모체의 실측값으로 이어지지 않는다"
+
+
+# 토파시티닙은 JAK1 학습 프레임에 유리 염기와 시트르산염으로 두 번 들어 있다.
+# 모체 키로 묶으면 같은 분자이므로, 이웃 세 칸 중 두 칸을 같은 분자가 차지하면 안 된다.
+DUPLICATED_SMI = "C[C@@H]1CCN(C(=O)CC#N)C[C@@H]1N(C)c1ncnc2[nH]ccc12"
+
+
+def test_one_molecule_never_takes_two_neighbour_slots():
+    ev = evidence.neighbours(DUPLICATED_SMI, "JAK1", PANEL)
+    keys = [n.inchikey for n in ev.neighbours]
+    assert len(keys) == len(set(keys)), keys

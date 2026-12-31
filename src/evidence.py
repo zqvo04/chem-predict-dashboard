@@ -38,6 +38,7 @@ from rdkit import Chem, DataStructs, RDLogger
 from .applicability import _GEN, load_reference
 from .data import panel_data
 from .panels import PanelSpec
+from .standardize import inchikey_of
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -116,15 +117,40 @@ def _fingerprint(smiles: str):
 
 
 @lru_cache(maxsize=None)
+def _stored_keys(panel: PanelSpec) -> dict[str, str]:
+    """The SMILES the evidence store holds -> the parent InChIKey it stored them under.
+
+    The store already ran `standardize.inchikey_of` over every molecule it ingested
+    and kept both spellings, so the training frame's string is usually a lookup away
+    from the key the activity rows are joined on. Deriving the same key with RDKit
+    costs 23 seconds over the three JAK frames and this costs 12 ms; it is the one
+    reason the card opens at once rather than after a visible stall.
+    """
+    frame = pd.read_parquet(panel.root / "assets" / "evidence" / "molecule.parquet",
+                            columns=["inchikey", "parent_smiles", "raw_smiles"])
+    stored = dict(zip(frame["parent_smiles"], frame["inchikey"]))
+    stored.update(zip(frame["raw_smiles"], frame["inchikey"]))
+    return stored
+
+
+@lru_cache(maxsize=None)
 def _training_keys(panel: PanelSpec, isoform: str) -> tuple[str | None, ...]:
-    """InChIKey per row of the training frame, in the frame's own order."""
+    """InChIKey per row of the training frame, in the frame's own order.
+
+    The key is the *parent's*, `standardize.inchikey_of`, which is this repo's one
+    definition of identity (D13). The training parquet predates that function and
+    holds salt forms: `Chem.MolToInchiKey` on the frame's own string gives a salt a
+    different key from its parent, and the activity rows are keyed on the parent. On
+    the committed JAK assets that split 16 JAK1, 37 JAK2 and 21 JAK3 molecules off
+    from their own measurements — the card called them rows the store did not have,
+    and left their recall badge off a target they are in fact trained on.
+
+    Ten molecules across the three frames are in no `molecule` row under either
+    spelling; those fall back to deriving the key.
+    """
     frame = panel_data.build_isoform_dataset(panel, isoform)
-    return tuple(_inchikey(s) for s in frame["smi"])
-
-
-def _inchikey(smiles: str) -> str | None:
-    mol = Chem.MolFromSmiles(smiles)
-    return None if mol is None else Chem.MolToInchiKey(mol)
+    stored = _stored_keys(panel)
+    return tuple(stored.get(s) or inchikey_of(s) for s in frame["smi"])
 
 
 def neighbours(smiles: str, isoform: str, panel: PanelSpec,
@@ -134,6 +160,12 @@ def neighbours(smiles: str, isoform: str, panel: PanelSpec,
 
     Ties are real — a stereoisomer pair has identical fingerprints — so the order is
     `(-similarity, inchikey)`, stable, rather than whatever `argsort` happens to give.
+
+    One molecule takes one slot. The training frames hold 5 JAK1, 9 JAK2 and 5 JAK3
+    molecules twice, as a salt and as the free base: two rows, two labels, one parent
+    InChIKey. Tofacitinib is one of them, and without this it would fill two of the
+    three slots with itself. The salt's row is dropped, not merged — its label is the
+    frame's and this module averages nothing.
     """
     query = _fingerprint(smiles)
     if query is None:
@@ -149,9 +181,11 @@ def neighbours(smiles: str, isoform: str, panel: PanelSpec,
     order = sorted(range(len(sims)), key=lambda i: (-sims[i], keys[i] or ""))
 
     picked: list[Neighbour] = []
+    seen: set[str] = set()
     for i in order:
-        if keys[i] is None or keys[i] == exclude_inchikey:
+        if keys[i] is None or keys[i] == exclude_inchikey or keys[i] in seen:
             continue
+        seen.add(keys[i])
         rows, total = measurements(keys[i], panel.chembl_ids[isoform], panel)
         picked.append(Neighbour(inchikey=keys[i], smi=frame["smi"].iloc[i],
                                 train_pchembl=float(frame["pchembl"].iloc[i]),
@@ -258,7 +292,7 @@ def recall(smiles: str, panel: PanelSpec) -> Recall | None:
     by up to 3.53 log units (STATE section 3a). Returns None when the molecule is
     neither in a training set nor an enantiomer of one.
     """
-    key = _inchikey(smiles)
+    key = inchikey_of(smiles)
     if key is None:
         return None
     query = _fingerprint(smiles)
