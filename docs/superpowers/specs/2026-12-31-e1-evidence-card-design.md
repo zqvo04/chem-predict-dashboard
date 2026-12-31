@@ -130,9 +130,22 @@
 
 ### §5a. `src/evidence.py` (신규)
 
-증거 저장소를 읽는 **유일한** 모듈. `app.py`는 렌더만 한다.
+카드가 필요로 하는 조회·측정 행을 담당한다. `app.py`는 렌더만 한다.
+
+**정정 (계획 작성 중 발견).** 핸드오프는 "`src/` 전체와 `app.py`에서 `assets/evidence/`를 읽는
+코드는 0줄"이라고 적었으나 **사실이 아니다.** `src/data/panel_data.py`가 다섯 곳에서 읽는다 —
+`measured_negatives`(:167) · `year_first`(:210) · `same_document_cross_measured`(:234) ·
+`evidence_isoform_frame`(:275) · `censored_library_molecules`(:304). 핸드오프가 옳은 부분은
+**앱이 그 경로에 닿지 않는다**는 것이다(앱 → funnel → applicability → `build_isoform_dataset`).
+그래서 `src/evidence.py`는 읽기 경로를 새로 발명하지 않고 `panel_data`의 기존 관례를 따른다:
+`root = panel.root / "assets" / "evidence"`. `evidence_isoform_frame`이 바로 이 종류의 유도를
+하는 선례다.
 
 - `assets/evidence/*.parquet`를 **pandas로 직접** 읽는다. duckdb 금지 (배포 이미지에 없다).
+- 이웃 인덱스를 되돌릴 프레임은 **`panel_data.build_isoform_dataset(panel, isoform)`**이다 —
+  `assets/jak/{iso}.parquet`를 직접 읽는 것이 아니라. `load_reference`가 지문을 그 함수의
+  `["smi"]`에서, 그 순서로 만들기 때문이다(`src/applicability.py:151`). 경로가 아니라 **같은
+  함수**를 써야 정렬이 보장된다.
 - lazy + `@functools.lru_cache` (모듈 층) / `app.py` 쪽에서 `@st.cache_data`.
 - `activity`는 `assay`와 `assay_chembl_id`로 조인해 `assay_type`을 붙인다. `molecule`은
   `inchikey`·`parent_smiles`·`mol_chembl_id` 세 열만 읽는다 (§2 비용표).
@@ -267,6 +280,7 @@ pchembl_value · assay_type · assay_chembl_id · document_chembl_id · document
 | 3 | 회상일 때 자기 자신이 이웃 #1을 차지하는가 | 뺀다. InChIKey로 판정하고 한 줄 적는다 |
 | 4 | 이웃 구조를 어느 SMILES로 보이는가 | 학습 자산의 `smi` |
 | 5 | 매트릭스가 폭 2/3 컬럼 안이라 G17 필드 10개가 안 들어감 | 컬럼 블록이 끝난 뒤 전폭. 읽는 순서는 "매트릭스 바로 아래"를 지킨다 |
+| 6 | 이웃 인덱스를 어느 프레임으로 되돌리는가 | `build_isoform_dataset(panel, isoform)` — 경로가 아니라 같은 함수 (§5a) |
 
 3번은 화면에 보이는 것을 바꾼다 — 오너 결정("예측 유지 + 실측 병기")의 귀결로 읽었으나,
 자기 자신을 #1로 남기는 쪽이 낫다면 되돌리는 비용은 한 줄이다.
