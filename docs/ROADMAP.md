@@ -47,7 +47,7 @@
 | 엔진 | 하는 일 | 지금 있는 것 | 측정된 한계 / 빈 곳 |
 |---|---|---|---|
 | **1. Molecular Prediction** | 분자 구조 → 타깃별 활성·결합력(pChEMBL) 예측. QSAR · 전통 ML · GNN 비교 | ECFP4 + HistGB 아이소폼 회귀, 결합 게이트, 2부 모델(A2). JAK `validated`, PI3K `bootstrap` | 1-NN을 scaffold 분할에서 못 이김(0.779 vs 0.782) · 학습 곡선 포화 · assay 교란(0.797→0.330) · 봉인 414의 93.0 % 초과 예측. **GNN은 한 번도 안 돌렸다**(G3 미실행) |
-| **2. Prediction Reliability** | 예측의 신뢰성을 재고, 못 믿을 예측은 경고하거나 **거절**. AD · UQ · Conformal · OOD | 게이트 P(binder), AD 이중 판정(Tanimoto NN + leverage), 유사도 스케일 split-conformal, `uncertain` 플래그 | AD 경계 0.3은 **관습적·미튜닝** · 거절이 아니라 *플래그만 달고 숫자는 낸다* · 아이소폼 conformal은 **marginal만** 문서화(유사도 구간별 표는 확인 불가) · OOD 검출기 비교 없음 · CQR/Mondrian/교차 conformal 미구현 |
+| **2. Prediction Reliability** | 예측의 신뢰성을 재고, 못 믿을 예측은 경고하거나 **거절**. AD · UQ · Conformal · OOD | 게이트 P(binder), AD 이중 판정(Tanimoto NN + leverage), 유사도 스케일 split-conformal, `uncertain` 플래그 | AD 경계 0.3은 **관습적·미튜닝** · 거절이 아니라 *플래그만 달고 숫자는 낸다* · 아이소폼 conformal은 전향 모집단에서 0.54–0.69이고 구간별 표는 §18d · §20b · §20d에 있다(2026-12-31 정정: 이전 "구간별은 확인 불가"는 R1·R3-0 뒤로 거짓) · 구간은 **자기 검증 범위를 공시한다**(R3, 2026-12-31) 그러나 폭은 그대로다 · OOD 검출기 비교는 R4가 했고 채택 후보 없음 · CQR/교차 conformal 미구현, **Mondrian은 오너 결정으로 기각**(2026-12-31, 측정이 아니라 판단 — 설계 §6.2의 미측정 양이 되돌림의 선행) |
 | **3. Scientific Evidence** | ChEMBL 등 실험 데이터에서 근거를 찾아 **예측과 대조** — 유사 분자의 실측값 · assay · 출처 | 증거 저장소(ChEMBL_37, 타깃 7개; `standard_type`·`assay_type`·`document_year` 스키마), 봉인 평가 모집단(414 · `eval_split` · Davis 13×68) | 앱은 NN **유사도만** 보이고 NN의 **실측값·assay·출처는 안 보인다** · 예측–근거 일치 판정 없음 · 배포 앱은 증거 DB를 안 쓰는 설계 · Davis 감사셋은 봉인만 됐고 **채점 안 됨** |
 
 ### 왜 신뢰성이 먼저인가
