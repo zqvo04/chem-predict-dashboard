@@ -133,3 +133,40 @@ def test_single_molecule_mode_grades_every_isoform_cell():
     assert not at.error
     grades = at.dataframe[0].value["verdict"].tolist()
     assert grades == ["covered", "covered", "evidence_beside"]
+
+
+# A molecule the sealed non-binder set names on JAK2 and JAK3 (assets/.../
+# sealed_negatives.parquet). Its two refuted cells are what `insufficient` is for.
+SEALED_NEGATIVE = "COc1ccc(-c2ccc(NC(=O)Nc3ccc(F)c(C)c3)cc2)c2c(N)noc12"
+
+
+def test_a_refuted_cell_withholds_its_number_and_names_its_reason():
+    """`insufficient` is "no number *and* the reason code" — both halves.
+
+    The reason reads under the matrix rather than as a column in it: as a seventh
+    column the grid clipped it mid-word at 1500 px and dropped it entirely at
+    1280 px, which is a reason the layout ate rather than a reason given. This
+    test pins the two halves and the vocabulary; it cannot see a layout, so the
+    width check is a render check, not this.
+    """
+    at = _app()
+    at.sidebar.segmented_control[0].set_value("Single molecule").run()
+    at.sidebar.text_input[0].set_value(SEALED_NEGATIVE)
+    at.sidebar.button[0].click().run()
+    assert not at.exception
+    assert not at.error
+
+    matrix = at.dataframe[0].value
+    refuted = matrix[matrix["verdict"] == "insufficient"]
+    assert refuted["isoform"].tolist() == ["JAK2", "JAK3"]
+    assert set(refuted["pred pChEMBL"]) == {"—"}
+    assert "why not" not in matrix.columns          # it moved out of the grid
+
+    from src.verdict import REASON_SEALED_NEGATIVE
+    assert any(REASON_SEALED_NEGATIVE in m.value and "JAK2, JAK3" in m.value
+               for m in at.markdown)
+
+    # Owner ruling: the evidence card answers "what supports this prediction", and a
+    # refuted cell has no prediction for it to support — so `insufficient` alone does
+    # not open it. `evidence_beside` does; this molecule has no such cell.
+    assert not any(e.proto.expanded for e in at.get("expander"))

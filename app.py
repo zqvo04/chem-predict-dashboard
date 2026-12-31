@@ -757,7 +757,7 @@ def render_single(query: str) -> None:
     from src.funnel import screen_to_contract
     from src.panels import DEFAULT_PANEL
     from src.selectivity import OFFS, POTENCY_FLOOR, TARGET
-    from src.verdict import COVERED, INSUFFICIENT
+    from src.verdict import EVIDENCE_BESIDE, INSUFFICIENT
 
     section_head(
         "Score one molecule",
@@ -934,8 +934,9 @@ def render_single(query: str) -> None:
             "same conditions (STATE §18f), so the cell shows its number beside the "
             "measured evidence and no interval.  \n"
             "**insufficient** — nothing stands behind the number here, so it is "
-            "withheld and `why not` says why: no similar training molecule, a sealed "
-            "measurement that refutes it, or a similarity in no measured band.  \n"
+            "withheld, and the line under the matrix names the cell and its reason "
+            "code: no similar training molecule, a sealed measurement that refutes "
+            "it, or a similarity in no measured band.  \n"
             "**What `covered` does not mean.** The signed floor sits well below the "
             "nominal level this column advertises, so `covered` says the band's "
             "coverage was *measured and cleared that floor* — not that the nominal "
@@ -957,7 +958,6 @@ def render_single(query: str) -> None:
                                      for i, c in zip((TARGET, *OFFS), iso_cells)],
             "Tanimoto NN": [round(float(row[f"nn_sim_{i}"]), 3) for i in (TARGET, *OFFS)],
             "in domain": ["yes" if row[f"in_domain_{i}"] else "no" for i in (TARGET, *OFFS)],
-            "why not": [_why_not(c) if c.grade == INSUFFICIENT else "—" for c in iso_cells],
         })
         # Intensity-mapped green — --color-safe (#019668) at an alpha scaled to the
         # similarity value itself, so the grid reads its own confidence at a glance.
@@ -966,6 +966,17 @@ def render_single(query: str) -> None:
             subset=["Tanimoto NN"],
         ).format({"Tanimoto NN": "{:.3f}"})
         st.dataframe(styled, width="stretch", hide_index=True)
+        # The reason reads under the matrix rather than as a column in it. As a
+        # seventh column inside this two-thirds column the grid clipped it mid-word
+        # at a 1500 px viewport and dropped it altogether at 1280 px, with no
+        # scrollbar — and `insufficient` is "no number, *and the reason code*", so a
+        # reason the layout eats is not a reason given.
+        withheld: dict[str, list[str]] = {}
+        for cell in iso_cells:
+            if cell.grade == INSUFFICIENT:
+                withheld.setdefault(_why_not(cell), []).append(cell.isoform)
+        for reason, isoforms in withheld.items():
+            st.markdown(f"**{', '.join(isoforms)} — no number:** `{reason}`")
         interval_disclosure(("isoform",))
 
     # The matrix prints `Tanimoto NN 0.42` and stops there: which molecule that 0.42
@@ -973,13 +984,16 @@ def render_single(query: str) -> None:
     # committed assets and none of them reached the screen. The card is full width
     # rather than inside the column above because ten traceability fields per row do
     # not fit two thirds of one.
-    # Opened by default where a cell is not `covered`: that is where the interval
-    # has gone silent, and E1's whole purpose is to put the measured values in the
-    # place the interval used to occupy. The card reports whatever the nearest
-    # training molecules were measured at — it is not itself the grade's evidence.
+    # Opened by default for `evidence_beside` alone: that is the grade whose number
+    # stands while its interval has gone silent, and putting the measured values in
+    # the place the interval used to occupy is E1's whole purpose. An `insufficient`
+    # cell has no prediction for the card to support — on a refuted cell the card's
+    # measured values read as the evidence behind a withheld number, which they are
+    # not — so it stays closed and the reader opens it. The card reports whatever the
+    # nearest training molecules were measured at; it is not the grade's evidence.
     with st.expander("What supports this prediction — measured values of the nearest "
                      "training molecules",
-                     expanded=any(c.grade != COVERED for c in verdicts.values())):
+                     expanded=any(c.grade == EVIDENCE_BESIDE for c in verdicts.values())):
         st.markdown("\n\n".join(_evidence_card(smiles, DEFAULT_PANEL.name)))
 
     section_head("Property axes (MPO)",
