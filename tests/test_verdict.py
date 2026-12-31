@@ -110,3 +110,85 @@ def test_module_never_says_the_lookup_wins():
     assert "lookup_better" not in text
     for banned in ("1-NN이 모델을 이긴다", "beats the model", "lookup wins"):
         assert banned not in text
+
+
+# --- the cell input adapter: evidence and sealed-negative refutation ------- #
+
+
+def test_sealed_negatives_loads_with_isoform_rows():
+    from src.data.panel_data import load_sealed_negatives
+    from src.panels import JAK
+    frame = load_sealed_negatives(JAK)
+    assert {"inchikey", "isoform", "pchembl_upper"} <= set(frame.columns)
+    assert len(frame) > 0
+
+
+def test_unparsable_smiles_is_insufficient_for_every_isoform():
+    """Review Focus 1."""
+    from src.panels import JAK
+    out = verdict.grade_isoforms("not-a-smiles", {"JAK1": 0.9, "JAK2": 0.9, "JAK3": 0.9}, JAK)
+    assert {c.grade for c in out.values()} == {verdict.INSUFFICIENT}
+    assert {c.reason for c in out.values()} == {verdict.REASON_NO_EVIDENCE}
+
+
+def test_a_sealed_negative_molecule_is_refuted_on_its_sealed_isoform():
+    from src.data.panel_data import load_sealed_negatives
+    from src.panels import JAK
+    row = load_sealed_negatives(JAK).iloc[0]
+    out = verdict.grade_isoforms(row["smi"], {i: 0.9 for i in JAK.isoforms}, JAK)
+    cell = out[row["isoform"]]
+    assert cell.grade == verdict.INSUFFICIENT
+    assert cell.reason == verdict.REASON_SEALED_NEGATIVE
+
+
+RUXOLITINIB = "CC[C@@H](CC#N)n1cc(-c2ncnc3[nH]ccc23)cn1"   # tests/test_app_smoke.py's probe
+
+
+def test_a_training_set_molecule_grades_per_isoform():
+    """nn_sim 1.000 sits in [0.60,1.01): JAK1 0.778 and JAK2 0.699 clear L, JAK3
+    fails (a). No reason code, because none of the three is insufficient."""
+    from src.panels import JAK
+    out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
+    assert {i: c.grade for i, c in out.items()} == {
+        "JAK1": verdict.COVERED, "JAK2": verdict.COVERED,
+        "JAK3": verdict.EVIDENCE_BESIDE}
+    assert all(c.reason is None for c in out.values())
+
+
+def test_show_interval_tracks_the_grade():
+    from src.panels import JAK
+    out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
+    assert {i: c.show_interval for i, c in out.items()} == {
+        "JAK1": True, "JAK2": True, "JAK3": False}
+
+
+def test_a_missing_similarity_is_insufficient_and_never_raises():
+    """`grade` calls math.isnan, which raises on None: no cell may hand it one."""
+    from src.panels import JAK
+    out = verdict.grade_isoforms(RUXOLITINIB, {"JAK1": 1.0}, JAK)
+    assert out["JAK2"].grade == verdict.INSUFFICIENT
+    assert out["JAK2"].coverage is None
+    assert out["JAK1"].grade == verdict.COVERED
+
+
+def test_a_panel_without_a_seal_raises_and_names_its_script(tmp_path):
+    import dataclasses
+    from src.data.panel_data import load_sealed_negatives
+    from src.panels import JAK
+    elsewhere = dataclasses.replace(JAK, root=tmp_path)
+    with pytest.raises(FileNotFoundError, match="funnel_falsification_audit"):
+        load_sealed_negatives(elsewhere)
+
+
+def test_a_panel_without_a_seal_is_not_refuted(monkeypatch):
+    """Absence of a seal is not evidence — the cells grade on evidence alone."""
+    from src.data import panel_data
+    from src.panels import JAK
+
+    def _missing(panel):
+        raise FileNotFoundError("no seal for this panel")
+
+    monkeypatch.setattr(panel_data, "load_sealed_negatives", _missing)
+    out = verdict.grade_isoforms(RUXOLITINIB, {i: 1.0 for i in JAK.isoforms}, JAK)
+    assert out["JAK1"].grade == verdict.COVERED
+    assert all(c.reason is None for c in out.values())

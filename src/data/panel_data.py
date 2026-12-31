@@ -196,6 +196,27 @@ def load_measured_negatives(panel: PanelSpec) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
+def load_sealed_negatives(panel: PanelSpec) -> pd.DataFrame:
+    """The sealed non-binder records; columns inchikey, isoform, pchembl_upper, smi.
+
+    One row per (molecule, isoform): the censored library molecules sealed as the
+    falsification audit's negative arm, each with the upper bound its censored
+    measurement puts on that isoform. `scripts/funnel_falsification_audit.py`
+    writes it once and reads it verbatim afterwards (G6/G8).
+
+    Read-only, and this repo keeps it that way: the population is scoring-only, so
+    nothing here writes, and the one use the single-molecule screen makes of it is
+    a membership test for one query molecule — "is this (InChIKey, isoform) among
+    the sealed records?" — which is not a scoring run over the population.
+    """
+    path = panel.data_bundled / "sealed_negatives.parquet"
+    if not path.exists():
+        raise FileNotFoundError(
+            f"No sealed negative set for panel {panel.name!r}. "
+            "Run: python scripts/funnel_falsification_audit.py")
+    return pd.read_parquet(path)
+
+
 EVAL_TIME_CUT = 2020        # STATE.md section 4c: the cut the model beats a lookup on
 
 

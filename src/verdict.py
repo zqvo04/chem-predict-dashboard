@@ -37,8 +37,13 @@ Spec: docs/superpowers/specs/2026-12-31-verdict-and-stop-condition.md, 결정 2.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
+from . import evidence
 from .conformal import SIM_BUCKETS
+from .data import panel_data
+from .panels import PanelSpec
+from .standardize import inchikey_of
 
 COVERED = "covered"
 EVIDENCE_BESIDE = "evidence_beside"
@@ -88,3 +93,76 @@ def grade(isoform: str, nn_sim: float, *, has_evidence: bool, refuted_by_seal: b
 def shows_interval(grade_value: str) -> bool:
     """Only `covered` cells print an interval."""
     return grade_value == COVERED
+
+
+# --------------------------------------------------------------------------- #
+# The cell input adapter: what a real molecule supplies to `grade`
+# --------------------------------------------------------------------------- #
+
+REASON_NO_EVIDENCE = "no_similar_training_molecule"
+REASON_SEALED_NEGATIVE = "refuted_by_sealed_negative"
+
+
+@dataclass(frozen=True)
+class CellVerdict:
+    """One isoform cell's grade, and what the app needs to render it."""
+    isoform: str
+    grade: str
+    reason: str | None
+    coverage: float | None
+    show_interval: bool
+
+
+def _sealed_isoforms(smiles: str, panel: PanelSpec) -> frozenset[str]:
+    """The panel isoforms whose sealed non-binder records name this molecule.
+
+    A membership read for one query molecule, keyed on InChIKey (D13) — not a
+    SMILES string and not a ChEMBL id. No statistic is computed over the sealed
+    frame, so this does not score the sealed population.
+
+    A panel with no sealed file is not a refutation: absence of a seal is an
+    absence, not evidence, so the lookup returns nothing and the cells grade on
+    their evidence alone.
+    """
+    key = inchikey_of(smiles)
+    if key is None:
+        return frozenset()
+    try:
+        frame = panel_data.load_sealed_negatives(panel)
+    except FileNotFoundError:
+        return frozenset()
+    return frozenset(frame.loc[frame["inchikey"] == key, "isoform"])
+
+
+def grade_isoforms(smiles: str, nn_sims: dict[str, float],
+                   panel: PanelSpec) -> dict[str, CellVerdict]:
+    """Grade every isoform cell of one molecule, in the panel's own order.
+
+    `has_evidence` is whether any training molecule came back from
+    `evidence.neighbours` — an unparsable structure returns none, and such a cell
+    is `insufficient` rather than falling through to `covered`.
+
+    A similarity missing from `nn_sims` is passed on as NaN, never as None:
+    `grade` reads it with `math.isnan`, and the band lookup then finds no band,
+    which is the `insufficient` default. Reason codes attach only to
+    `insufficient` cells, and a sealed refutation is named ahead of absent
+    evidence — the same order the grade itself is decided in.
+    """
+    refuted = _sealed_isoforms(smiles, panel)
+    out: dict[str, CellVerdict] = {}
+    for isoform in panel.isoforms:
+        nn_sim = float(nn_sims.get(isoform, float("nan")))
+        has_evidence = bool(evidence.neighbours(smiles, isoform, panel).neighbours)
+        refuted_by_seal = isoform in refuted
+        grade_value = grade(isoform, nn_sim, has_evidence=has_evidence,
+                            refuted_by_seal=refuted_by_seal)
+        # Both causes already force INSUFFICIENT, and the seal is named first.
+        reason = None
+        if refuted_by_seal:
+            reason = REASON_SEALED_NEGATIVE
+        elif not has_evidence:
+            reason = REASON_NO_EVIDENCE
+        out[isoform] = CellVerdict(isoform=isoform, grade=grade_value, reason=reason,
+                                   coverage=band_coverage(isoform, nn_sim),
+                                   show_interval=shows_interval(grade_value))
+    return out
