@@ -68,3 +68,28 @@ def test_app_carries_no_reconstruction_figures():
     """Anti-goal 1's tripwire. Not a proof -- a string test cannot catch framing."""
     for fig in ("0.54", "0.69", "0.39", "0.78"):
         assert fig not in APP, fig
+
+
+def test_the_bucket_claim_names_its_band():
+    """A pre-existing error in three places: 0.889 is the numerically worst bucket,
+    not the least similar one. Scaling lifts the low band 0.460 -> 0.921; the
+    familiar "0.460 to 0.889" crosses one arm's low band with the other's high."""
+    for path in ("README.md", "docs/VALIDATION.md", "docs/ROADMAP.md"):
+        text = (REPO / path).read_text(encoding="utf-8")
+        assert "worst-similarity bucket" not in text, path
+        assert "바닥 구간 커버리지가 0.460 → 0.889" not in text, path
+        assert "from **0.460 to 0.889**" not in text, path
+
+
+def test_readme_states_the_population_on_the_line_that_carries_the_figure():
+    """Review Focus 4 — the qualifier sits on the figure's own line, not in a caption."""
+    row = next(l for l in (REPO / "README.md").read_text(encoding="utf-8").splitlines()
+               if "0.89" in l and "conformal" in l.lower())
+    assert "2021" in row or "time" in row.lower(), row
+
+
+def test_docs_duplicate_matches_the_constant():
+    """Review Focus 2 — the documents' copy does not drift from the constants."""
+    v = (REPO / "docs/VALIDATION.md").read_text(encoding="utf-8")
+    for fig in ("0.888", "0.905", "35.8"):
+        assert fig in v, fig

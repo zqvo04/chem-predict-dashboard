@@ -130,7 +130,7 @@ to screen the committed wide library (capped at 2,000 molecules per upload).
   src/models/isoform_regressor.py   src/selectivity.py   src/funnel.py
           │
   Tier 2  conformal interval + applicability domain + MPO  300 → 60 (33 in-domain)
-  ─ split-conformal 90 % prediction interval per isoform, propagated to gap
+  ─ split-conformal 90 % (nominal) prediction interval per isoform, propagated to gap
   ─ AD: Tanimoto NN to training set  AND  descriptor leverage (hat value)
   ─   both must pass; flagged "uncertain" if either isoform is OOD
   ─ training-side AD check precomputed → assets/ad_reference/*.npz
@@ -224,7 +224,7 @@ Same scoring core, one compound. Entered as a SMILES (parsed locally) or a name
 structure.
 
 The output **leads with the library percentile, not the gap value** — a deliberate
-choice. The 90 % gap interval spans ~±2 pchembl and usually crosses zero, so a
+choice. The 90 % (nominal) gap interval spans ~±2 pchembl and usually crosses zero, so a
 per-molecule selectivity claim is not supported; what *was* validated is the
 ranking (Spearman 0.80 against measured gaps, 4.5× enrichment — with the
 [assay caveat](#the-headline-selectivity-number-has-a-measured-caveat)). The page says so
@@ -284,8 +284,8 @@ Every number has a seed + script; nothing is a placeholder. Full detail and
 | Per-isoform QSAR | pchembl regression, JAK1/2/3 | R² 0.71–0.77, Spearman 0.82–0.88 |
 | **Binder gate** | JAK binder vs presumed-inactive | **ROC-AUC 0.998**; ethanol/pesticide gated out, JAK inhibitors kept ([STEP 10](docs/VALIDATION.md#step-10--the-binder-gate-tier-05-2026-07-26)). Against **measured** non-binders it is **0.741**, and redefining the negative class does not fix it ([gate A/B](docs/VALIDATION.md#binder-gate--measured-negatives-do-not-fix-it-2026-08-09)) |
 | **Selectivity** | predicted gap vs **measured** gap | **Spearman 0.80**, ≥10×-selective enrichment **4.5×** — but a 1-NN lookup scores **0.782** on this split, so read it with the [nearest-neighbour baseline](docs/VALIDATION.md#nearest-neighbour-baseline-2026-08-08) and the [assay audit](#the-headline-selectivity-number-has-a-measured-caveat) |
-| Uncertainty | conformal 90% intervals, per isoform | empirical coverage **0.89–0.91** |
-| **Selectivity interval** | the gap's own 90% interval | marginal **0.896**, worst-similarity bucket **0.889** (was 0.460 flat / 4.86-wide summed) — [STEP 14](docs/VALIDATION.md#step-14--the-gap-interval-was-calibrated-on-the-wrong-thing-2026-07-27) |
+| Uncertainty | conformal 90% intervals, per isoform | empirical coverage **0.89–0.91** on a split with **no time separation** (2021–2025 included); across the time cut a clean reconstruction gives **0.54–0.69** ([STATE §18](docs/STATE.md), [§20](docs/STATE.md)) |
+| **Selectivity interval** | the gap's own 90% interval | marginal **0.896**; scaling lifted the **lowest-similarity** band 0.460 → **0.921**, and the scaled arm's weakest bucket is **0.889** at the **highest** similarity. Prospectively **unscored** — [STEP 14](docs/VALIDATION.md#step-14--the-gap-interval-was-calibrated-on-the-wrong-thing-2026-07-27) |
 | Applicability domain | error out- vs in-domain | error rises **~2×** as molecules leave the domain |
 | **The loop** | one worked case B→SELECT→A→re-score | best in-domain analogue **+2.38** gap (parent +1.68) |
 
@@ -484,7 +484,7 @@ reference (~6.6 MB total):
 | `assets/jak/*.parquet` | per-isoform datasets + the cross-measured join |
 | `assets/jak/negatives.parquet` | the physchem-matched presumed-inactives (binder-gate negatives) |
 | `assets/library/library.parquet` | the wide screening library, with its Tier-0 verdict |
-| `assets/jak/conformal_quantiles.json` | calibrated 90 % half-widths per isoform + the gap calibration (`q` and the σ knots) |
+| `assets/jak/conformal_quantiles.json` | calibrated 90 % (nominal) half-widths per isoform + the gap calibration (`q` and the σ knots) |
 | `assets/jak/gap_distribution.npz` | the gap-percentile reference, guarded by a model-id provenance string |
 | `assets/ad_reference/jak/*.npz` | per-isoform applicability reference (training fingerprints + leverage constants) |
 
@@ -606,7 +606,7 @@ about the same molecule and the domain check silently returns the wrong answer.
 - **Demo-scale library.** The wide screen uses ~10⁴ diverse molecules (scalable in
   principle); most fall out of domain, and AD — by design — narrows the trustworthy
   output to a small in-domain subset.
-- **Wide gap intervals.** A 90% gap interval spans ~±2 pchembl and often crosses
+- **Wide gap intervals.** A 90% (nominal) gap interval spans ~±2 pchembl and often crosses
   zero; the ranking is trustworthy, the per-molecule interval tempers confidence.
 - **Docking is a documented seam**, not executed (see the notebook).
 

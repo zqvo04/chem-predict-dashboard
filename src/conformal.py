@@ -5,12 +5,16 @@ Inductive/split conformal: fit on a proper-train split, compute absolute residua
 on a disjoint calibration split, and take the finite-sample-corrected quantile as
 the interval half-width `q`. Under exchangeability the interval
 `[pred - q, pred + q]` covers the truth with the nominal probability (default 90%).
+Exchangeability is the whole of it: the deployed half-width is calibrated on a split
+that includes the years it would be scored against, so what the nominal level is and
+is not verified against is stated in ISOFORM_CLAIM/EVIDENCE and GAP_CLAIM/EVIDENCE
+below, and those are the strings the app and the documents quote.
 
 All three splits (proper-train / calibration / test) are scaffold-disjoint, so
 coverage is measured on novel chemotypes — the honest stress case. The gap `S`
 interval is propagated from the two contributing isoform half-widths.
 
-CLI (empirical coverage at 90% nominal, per isoform):
+CLI (empirical coverage at 90% nominal, per isoform, on an all-years scaffold split):
     python -m src.conformal
 """
 from __future__ import annotations

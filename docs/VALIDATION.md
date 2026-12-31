@@ -176,8 +176,20 @@ nominal.
 | JAK2 | 0.905 ± 0.007 | 2.36 ± 0.12 |
 | JAK3 | 0.888 ± 0.023 | 2.40 ± 0.07 |
 
-**Gate 5 passed:** empirical coverage 0.888–0.905 sits inside the 88–92% tolerance
-band for a 90% target — and holds on *scaffold-disjoint* test molecules, the honest
+> **What this population is.** The split is scaffold-disjoint but **not** time-
+> separated: it is drawn from the full dataset, 2021–2025 included, and the deployed
+> calibration path carries no year filter. These figures are a per-seed
+> recomputation of the procedure (seeds 0–4), not the deployed half-width, whose own
+> calibration set overlaps the sealed eval fold by **35.8 %** (1,358/3,797, STATE
+> §18a) — so the deployed interval cannot be scored on that fold at all. A clean
+> reconstruction across the time cut gives **0.54–0.69** marginally and **0.39–0.78**
+> by similarity bin (STATE §18b, §20b, §20d); those belong to the harness's own
+> interval, not to the deployed one (§18f). One label block moves isoform coverage by
+> 5–7 points and the exclusion rule is an open owner decision (§18g, §20f.9).
+
+**Gate 5 passed, on a population with no time separation.** Empirical coverage
+0.888–0.905 sits inside the 88–92% tolerance band for a 90% target — and holds on
+*scaffold-disjoint* test molecules, the honest
 stress case for the exchangeability assumption. The coverage-vs-nominal figure
 (`figures/conformal_coverage.png`, `scripts/make_coverage_figure.py`) shows all
 three isoforms tracking the ideal diagonal across nominal levels 0.5–0.95.
@@ -676,8 +688,12 @@ is not:
 that matters.** The flat arm's advertised "90 % CI" is a 46 % CI on the
 lowest-similarity band — and a wide, target-agnostic screen operates almost entirely
 in that band (**88.5 %** of gate survivors and **52 of 60** shortlisted molecules sit
-in the bottom two rows). Scaling the width by a fitted difficulty curve lifts the
-worst bucket from **0.460 to 0.889** while keeping marginal coverage on nominal.
+in the bottom two rows). Scaling the width by a fitted difficulty curve lifts that
+band — the lowest-similarity one, where the screen operates — from **0.460 to
+0.921**, while keeping marginal coverage on nominal. The scaled arm's own weakest
+bucket is **0.889**, and it is the **highest**-similarity band, not the lowest: read
+down the `scaled` column rather than across the arms. A bucket holding fewer than
+15 molecules is not reported, so "worst" means "worst reported".
 
 > **Correcting the record.** The commit that introduced this change
 > (`5c37da0`) presented the `0.460` bucket table as a property of the **summed**
@@ -712,7 +728,8 @@ ethanol (0.11) **2.80**.
 
 **Gate 14 passed:** the gap interval is calibrated against the measured gap rather
 than assembled from two unrelated ones, marginal coverage sits on nominal
-(0.896 vs 0.90), the worst-similarity bucket holds at 0.889 instead of 0.460, and
+(0.896 vs 0.90), the lowest-similarity band holds at 0.921 instead of 0.460 (the
+scaled arm's weakest bucket, 0.889, is the highest-similarity one), and
 the funnel can state a directional selectivity result for 28 molecules where before
 it could state none. Per-isoform coverage is untouched — JAK1 **0.904 ± 0.010**,
 JAK2 **0.905 ± 0.007**, JAK3 **0.888 ± 0.023**, all inside the 88–92 % gate.
