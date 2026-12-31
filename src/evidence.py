@@ -86,6 +86,24 @@ class Neighbour:
 
 
 @dataclass(frozen=True)
+class Recall:
+    """What the training sets hold about the query molecule itself.
+
+    `isoforms` are the training sets this exact molecule is in, decided by InChIKey.
+    `mirror_image_isoforms` are the ones where some training molecule has an
+    identical fingerprint but a different InChIKey — the deployed fingerprint has
+    chirality switched off, so that is the blindness showing itself rather than a
+    match. The existing `memorised` block in the app reads the similarity and is
+    left alone; this reads identity, which is a different claim.
+    """
+    inchikey: str
+    isoforms: tuple[str, ...]
+    measurements: dict[str, tuple[Measurement, ...]]
+    totals: dict[str, int]
+    mirror_image_isoforms: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class IsoformEvidence:
     isoform: str
     neighbours: tuple[Neighbour, ...]
@@ -229,3 +247,40 @@ def format_year(measurement: Measurement) -> str:
     if measurement.document_year is None:
         return "year not recorded"
     return str(measurement.document_year)
+
+
+def recall(smiles: str, panel: PanelSpec) -> Recall | None:
+    """Whether this exact molecule is in any of the panel's training sets.
+
+    Decided by InChIKey, never by a similarity of 1.000: the fingerprint discards the
+    stereo layer, so an enantiomer of a training molecule scores 1.000 against it and
+    is a different compound with, in this repo's own training data, potency differing
+    by up to 3.53 log units (STATE section 3a). Returns None when the molecule is
+    neither in a training set nor an enantiomer of one.
+    """
+    key = _inchikey(smiles)
+    if key is None:
+        return None
+    query = _fingerprint(smiles)
+
+    in_training: list[str] = []
+    mirrored: list[str] = []
+    rows: dict[str, tuple[Measurement, ...]] = {}
+    totals: dict[str, int] = {}
+    for isoform in panel.isoforms:
+        keys = _training_keys(panel, isoform)
+        if key in keys:
+            in_training.append(isoform)
+            rows[isoform], totals[isoform] = measurements(
+                key, panel.chembl_ids[isoform], panel)
+            continue
+        reference = load_reference(panel, isoform)
+        if len(reference.fps) != len(keys):
+            continue
+        if max(DataStructs.BulkTanimotoSimilarity(query, list(reference.fps))) >= 0.999:
+            mirrored.append(isoform)
+
+    if not in_training and not mirrored:
+        return None
+    return Recall(inchikey=key, isoforms=tuple(in_training), measurements=rows,
+                  totals=totals, mirror_image_isoforms=tuple(mirrored))

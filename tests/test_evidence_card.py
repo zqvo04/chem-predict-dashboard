@@ -135,3 +135,43 @@ def test_truncation_reports_the_total():
     rows, total = evidence.measurements(key, tid, PANEL)
     assert len(rows) == evidence.MEASUREMENT_LIMIT
     assert total > evidence.MEASUREMENT_LIMIT
+
+
+# TRAIN_SMI의 거울상. 동일 Morgan 지문(유사도 1.000), 다른 InChIKey, 학습셋에 없음.
+MIRROR_SMI = "Cc1[nH]c(/C=C2\\C(=O)Nc3ccc(F)cc32)c(C)c1C(=O)NC[C@@H](O)CN1CCOCC1"
+
+
+def test_recall_fires_for_a_training_molecule():
+    r = evidence.recall(TRAIN_SMI, PANEL)
+    assert r is not None
+    assert "JAK1" in r.isoforms
+    assert r.measurements["JAK1"]
+
+
+def test_recall_does_not_fire_for_the_mirror_image():
+    # 지문은 1.000이지만 InChIKey가 다르다. 배지가 붙으면 거울상이 동일 분자로 둔갑한다.
+    from rdkit import Chem, DataStructs
+
+    from src.applicability import _GEN
+    fps = [_GEN.GetFingerprint(Chem.MolFromSmiles(s)) for s in (TRAIN_SMI, MIRROR_SMI)]
+    assert DataStructs.TanimotoSimilarity(*fps) == 1.0
+    assert Chem.MolToInchiKey(Chem.MolFromSmiles(TRAIN_SMI)) != \
+           Chem.MolToInchiKey(Chem.MolFromSmiles(MIRROR_SMI))
+
+    r = evidence.recall(MIRROR_SMI, PANEL)
+    assert r is None or "JAK1" not in r.isoforms
+
+
+def test_the_mirror_image_is_reported_as_chiral_blindness():
+    r = evidence.recall(MIRROR_SMI, PANEL)
+    assert r is not None
+    assert "JAK1" in r.mirror_image_isoforms
+    assert r.isoforms == () or "JAK1" not in r.isoforms
+
+
+def test_recall_excludes_the_molecule_from_its_own_neighbours():
+    key = evidence.recall(TRAIN_SMI, PANEL).inchikey
+    ev = evidence.neighbours(TRAIN_SMI, "JAK1", PANEL, exclude_inchikey=key)
+    assert len(ev.neighbours) == 3
+    assert key not in {n.inchikey for n in ev.neighbours}
+    assert all(n.similarity < 1.0 for n in ev.neighbours)
