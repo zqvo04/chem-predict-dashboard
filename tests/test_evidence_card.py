@@ -51,3 +51,87 @@ def test_fragment_input_is_deterministic_and_does_not_crash():
     b = evidence.neighbours("C", "JAK1", PANEL)
     assert [n.inchikey for n in a.neighbours] == [n.inchikey for n in b.neighbours]
     assert a.neighbours[0].similarity <= 0.2
+
+
+def test_release_comes_from_the_manifest():
+    assert evidence.evidence_release(PANEL) == "chembl_37"
+
+
+def test_every_measurement_carries_the_six_G17_fields():
+    ev = evidence.neighbours(TRAIN_SMI, "JAK1", PANEL)
+    rows = [m for n in ev.neighbours for m in n.measurements]
+    assert rows, "the training molecule's own target must have rows"
+    for m in rows:
+        assert m.inchikey and m.standard_type and m.assay_chembl_id
+        assert m.assay_type in {"B", "F", "A", "T", None}
+
+
+def test_a_missing_year_is_said_not_blank():
+    m = evidence.Measurement(inchikey="X", standard_type="IC50", standard_relation="=",
+                             standard_value=12.0, standard_units="nM", pchembl_value=7.92,
+                             assay_type="B", assay_chembl_id="CHEMBL1",
+                             document_chembl_id=None, document_year=None)
+    assert evidence.format_year(m) == "year not recorded"
+
+
+def test_a_missing_relation_is_not_rendered_as_equals():
+    m = evidence.Measurement(inchikey="X", standard_type="IC50", standard_relation=None,
+                             standard_value=450.0, standard_units=None, pchembl_value=None,
+                             assay_type="B", assay_chembl_id="CHEMBL1",
+                             document_chembl_id=None, document_year=2015)
+    rendered = evidence.format_value(m)
+    assert "=" not in rendered
+    assert "not reported" in rendered
+    assert evidence.format_pchembl(m) == "pChEMBL not reported"
+
+
+def test_censored_values_keep_their_relation_and_units_verbatim():
+    m = evidence.Measurement(inchikey="X", standard_type="Ki", standard_relation=">",
+                             standard_value=100.0, standard_units="10^2 uM",
+                             pchembl_value=None, assay_type="B", assay_chembl_id="CHEMBL1",
+                             document_chembl_id="CHEMBL2", document_year=2015)
+    rendered = evidence.format_value(m)
+    assert rendered.startswith(">")
+    assert "10^2 uM" in rendered          # no conversion to nM
+
+
+def test_measurements_are_scoped_to_one_target():
+    ev1 = evidence.neighbours(TRAIN_SMI, "JAK1", PANEL)
+    key = ev1.neighbours[0].inchikey
+    rows1, _ = evidence.measurements(key, PANEL.chembl_ids["JAK1"], PANEL)
+    rows2, _ = evidence.measurements(key, PANEL.chembl_ids["JAK2"], PANEL)
+    assert {m.assay_chembl_id for m in rows1}.isdisjoint({m.assay_chembl_id for m in rows2})
+
+
+def test_mixed_standard_types_are_listed_not_averaged():
+    # 한 분자·한 타깃에 standard_type이 둘 이상인 경우가 JAK1에 222건 있다.
+    act = evidence._activity(PANEL)
+    tid = PANEL.chembl_ids["JAK1"]
+    counts = act[act["target_chembl_id"] == tid].groupby("inchikey")["standard_type"].nunique()
+    key = counts[counts > 1].index[0]
+    rows, total = evidence.measurements(key, tid, PANEL)
+    assert len({m.standard_type for m in rows}) > 1
+    assert len(rows) == min(total, evidence.MEASUREMENT_LIMIT)
+
+
+def test_no_rows_on_the_target_gives_the_empty_state():
+    # 학습 분자의 99.7 %가 자기 타깃에 행을 갖기 때문에 실제 데이터로는 거의 못 만든다.
+    # 조건 자체는 실재하므로(JAK1 16 / JAK2 37 / JAK3 21 분자) 조회를 비워서 재현한다.
+    import src.evidence as E
+    original = E.measurements
+    try:
+        E.measurements = lambda *a, **k: ((), 0)
+        ev = E.neighbours(TRAIN_SMI, "JAK1", PANEL)
+        assert ev.unavailable == E.UNAVAILABLE_NO_ROWS
+    finally:
+        E.measurements = original
+
+
+def test_truncation_reports_the_total():
+    act = evidence._activity(PANEL)
+    tid = PANEL.chembl_ids["JAK1"]
+    counts = act[act["target_chembl_id"] == tid].groupby("inchikey").size()
+    key = counts[counts > evidence.MEASUREMENT_LIMIT].index[0]
+    rows, total = evidence.measurements(key, tid, PANEL)
+    assert len(rows) == evidence.MEASUREMENT_LIMIT
+    assert total > evidence.MEASUREMENT_LIMIT

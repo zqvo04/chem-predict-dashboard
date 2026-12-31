@@ -28,9 +28,11 @@ a similarity of 1.000 does not mean the same molecule.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass
 from functools import lru_cache
 
+import pandas as pd
 from rdkit import Chem, DataStructs, RDLogger
 
 from .applicability import _GEN, load_reference
@@ -132,10 +134,98 @@ def neighbours(smiles: str, isoform: str, panel: PanelSpec,
     for i in order:
         if keys[i] is None or keys[i] == exclude_inchikey:
             continue
+        rows, total = measurements(keys[i], panel.chembl_ids[isoform], panel)
         picked.append(Neighbour(inchikey=keys[i], smi=frame["smi"].iloc[i],
                                 train_pchembl=float(frame["pchembl"].iloc[i]),
                                 n_meas=int(frame["n_meas"].iloc[i]),
-                                similarity=float(sims[i])))
+                                similarity=float(sims[i]),
+                                measurements=rows, total_measurements=total))
         if len(picked) == k:
             break
+
+    if picked and not any(n.total_measurements for n in picked):
+        return IsoformEvidence(isoform, tuple(picked), UNAVAILABLE_NO_ROWS)
     return IsoformEvidence(isoform, tuple(picked), None)
+
+
+@lru_cache(maxsize=None)
+def _activity(panel: PanelSpec) -> pd.DataFrame:
+    """The activity table with each row's assay type attached.
+
+    Same path calculation `panel_data` already uses for the evidence store, and the
+    same reason: the deployed image has no duckdb, so the parquet is read directly.
+    """
+    root = panel.root / "assets" / "evidence"
+    activity = pd.read_parquet(root / "activity.parquet")
+    assay = pd.read_parquet(root / "assay.parquet")[["assay_chembl_id", "assay_type"]]
+    return activity.merge(assay, on="assay_chembl_id", how="left")
+
+
+@lru_cache(maxsize=None)
+def evidence_release(panel: PanelSpec) -> str:
+    """The ChEMBL release the evidence store was exported from, per its manifest."""
+    manifest = json.loads((panel.root / "assets" / "evidence" / "manifest.json").read_text())
+    return ", ".join(manifest["sources"])
+
+
+def _optional(value):
+    return None if pd.isna(value) else value
+
+
+def measurements(inchikey: str, target_chembl_id: str, panel: PanelSpec,
+                 limit: int = MEASUREMENT_LIMIT
+                 ) -> tuple[tuple[Measurement, ...], int]:
+    """This molecule's rows on this target, newest first, and how many there are.
+
+    Returns the rows *and* the untruncated total, because a card that shows ten of a
+    hundred and says nothing has hidden ninety measurements. Rows are returned as
+    stored: no pooling across assay types, no averaging across standard types, no
+    unit conversion.
+    """
+    activity = _activity(panel)
+    rows = activity[(activity["inchikey"] == inchikey)
+                    & (activity["target_chembl_id"] == target_chembl_id)]
+    rows = rows.sort_values("document_year", ascending=False, na_position="last")
+    kept = tuple(
+        Measurement(inchikey=r.inchikey,
+                    standard_type=r.standard_type,
+                    standard_relation=_optional(r.standard_relation),
+                    standard_value=_optional(r.standard_value),
+                    standard_units=_optional(r.standard_units),
+                    pchembl_value=_optional(r.pchembl_value),
+                    assay_type=_optional(r.assay_type),
+                    assay_chembl_id=r.assay_chembl_id,
+                    document_chembl_id=_optional(r.document_chembl_id),
+                    document_year=None if pd.isna(r.document_year) else int(r.document_year))
+        for r in rows.head(limit).itertuples())
+    return kept, len(rows)
+
+
+def format_value(measurement: Measurement) -> str:
+    """The measured value with its relation in front and its units unconverted.
+
+    A censored row says "greater than 10000 nM", not "10000 nM": printing the number
+    alone makes the evidence stronger than it is. 29.3 % of the store is censored.
+    Units are printed as stored — most rows are nM but `ug.mL-1` and `10^2 uM` also
+    occur, and they do not convert into one another.
+    """
+    relation = (measurement.standard_relation if measurement.standard_relation
+                else "(relation not reported)")
+    value = ("(value not reported)" if measurement.standard_value is None
+             else f"{measurement.standard_value:g}")
+    units = measurement.standard_units or "(units not reported)"
+    return f"{relation} {value} {units}"
+
+
+def format_pchembl(measurement: Measurement) -> str:
+    """pChEMBL, or the fact that there isn't one — 30.6 % of the store has none."""
+    if measurement.pchembl_value is None:
+        return "pChEMBL not reported"
+    return f"pChEMBL {measurement.pchembl_value:.2f}"
+
+
+def format_year(measurement: Measurement) -> str:
+    """The document year, or that it is missing — blank would read as unremarkable."""
+    if measurement.document_year is None:
+        return "year not recorded"
+    return str(measurement.document_year)
