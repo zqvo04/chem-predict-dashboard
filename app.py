@@ -758,6 +758,7 @@ def render_single(query: str) -> None:
     from src.panels import DEFAULT_PANEL
     from src.selectivity import OFFS, POTENCY_FLOOR, TARGET
     from src.verdict import COVERED, INSUFFICIENT
+
     section_head(
         "Score one molecule",
         f"The same Tier-1 and Tier-2 scoring the wide screen runs, on a single "
@@ -844,6 +845,15 @@ def render_single(query: str) -> None:
         ("Domain", "in-domain" if row["in_domain"] else "uncertain",
          "both applicability signals agree" if row["in_domain"] else "a model is extrapolating"),
     ], accent_first=True)
+    # The gap carries no grade (owner decision, L3), but it is a difference between
+    # the same per-isoform predictions the matrix below grades — so where that matrix
+    # withholds a cell's number, this gap and its percentile were still computed from
+    # it. Saying so is the whole of what this screen can honestly do about it here.
+    st.caption(
+        "The gap and its percentile are computed from all three per-isoform "
+        "predictions, including any the matrix below withholds. Where a cell there "
+        "shows no number, the gap above still used one."
+    )
 
     mol_in = Chem.MolFromSmiles(smiles)
     n_def = rdMolDescriptors.CalcNumAtomStereoCenters(mol_in) if mol_in else 0
@@ -915,18 +925,24 @@ def render_single(query: str) -> None:
         # without leaving the screen. JAK3's wording is the only form STATE §18f
         # allows: the two comparisons were not run on the same training folds.
         st.caption(
-            "**covered** — this isoform clears the model-versus-lookup check and the "
-            "molecule sits in a similarity band whose interval coverage was measured "
-            "at or above the signed threshold, so the cell shows its number and its "
-            "interval.  \n"
+            "**covered** — this isoform clears the model-versus-lookup check, and the "
+            "*interval's* measured coverage in this molecule's similarity band clears "
+            "the signed floor, so the cell shows its number and its interval.  \n"
             "**evidence_beside** — the number stands, the interval does not: either "
-            "the band's measured coverage is below that threshold, or the isoform "
-            "fails the check. On JAK3 the model does not clearly beat a lookup — not "
-            "the same conditions (STATE §18f), so the cell shows its number beside the "
+            "the band's measured coverage is below that floor, or the isoform fails "
+            "the check. On JAK3 the model does not clearly beat a lookup — not the "
+            "same conditions (STATE §18f), so the cell shows its number beside the "
             "measured evidence and no interval.  \n"
             "**insufficient** — nothing stands behind the number here, so it is "
             "withheld and `why not` says why: no similar training molecule, a sealed "
-            "measurement that refutes it, or a similarity in no measured band."
+            "measurement that refutes it, or a similarity in no measured band.  \n"
+            "**What `covered` does not mean.** The signed floor sits well below the "
+            "nominal level this column advertises, so `covered` says the band's "
+            "coverage was *measured and cleared that floor* — not that the nominal "
+            "level holds in this band. And the grade is a statement about the "
+            "interval's coverage, not about the applicability domain: it never reads "
+            "`in domain`, so a `covered` cell can sit on a row whose domain signal "
+            "says `no`, and neither is contradicting the other (STATE §19)."
         )
         iso_cells = [verdicts[i] for i in (TARGET, *OFFS)]
         iso_df = pd.DataFrame({

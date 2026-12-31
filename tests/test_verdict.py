@@ -219,7 +219,15 @@ def test_app_never_names_the_rejected_vocabulary():
 
 
 def test_app_holds_no_coverage_constants():
-    """Global Constraints — the §18d figures live in src/verdict.py only."""
+    """Global Constraints — the §18d figures live in src/verdict.py only.
+
+    Generated from BAND_COVERAGE rather than listed, so every band figure is
+    guarded and a change to the table cannot leave one uncovered. The sibling
+    tripwire `test_app_carries_no_reconstruction_figures` bans the substring
+    "0.78", which does not match "0.778" — that cell is only guarded here.
+    """
     text = _app_text()
-    for fig in ("0.662", "0.637", "0.524", "0.590", "0.386", "0.738", "0.672", "0.699"):
+    figures = {f"{cov:.3f}" for cells in verdict.BAND_COVERAGE.values() for cov in cells}
+    assert len(figures) == 11            # 12 cells, JAK2[0] and JAK3[2] both 0.524
+    for fig in figures:
         assert fig not in text, fig
