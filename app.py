@@ -812,9 +812,9 @@ def render_single(query: str) -> None:
     gap, lo, hi = float(row["gap"]), float(row["gap_lo"]), float(row["gap_hi"])
 
     # L3: each isoform cell's grade. The grade governs what this screen prints — an
-    # `insufficient` cell has no evidence standing behind its number, or a sealed
-    # measurement refuting it, so the number is withheld and the reason takes its
-    # place. The regressors still emit the value; it is this screen that declines
+    # `insufficient` cell has no evidence standing behind its number, or is named in
+    # the sealed non-binder set for that isoform, so the number is withheld and the
+    # reason takes its place. The regressors still emit the value; it is this screen that declines
     # to quote it.
     nn_sims = {i: float(row[f"nn_sim_{i}"]) for i in (TARGET, *OFFS)}
 
@@ -996,7 +996,7 @@ def render_single(query: str) -> None:
     # Opened by default for `evidence_beside` alone: that is the grade whose number
     # stands while its interval has gone silent, and putting the measured values in
     # the place the interval used to occupy is E1's whole purpose. An `insufficient`
-    # cell has no prediction for the card to support — on a refuted cell the card's
+    # cell has no prediction for the card to support — on a sealed cell the card's
     # measured values read as the evidence behind a withheld number, which they are
     # not — so it stays closed and the reader opens it. The card reports whatever the
     # nearest training molecules were measured at; it is not the grade's evidence.
