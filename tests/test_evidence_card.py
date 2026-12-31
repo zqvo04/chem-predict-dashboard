@@ -175,3 +175,45 @@ def test_recall_excludes_the_molecule_from_its_own_neighbours():
     assert len(ev.neighbours) == 3
     assert key not in {n.inchikey for n in ev.neighbours}
     assert all(n.similarity < 1.0 for n in ev.neighbours)
+
+
+def test_card_lines_carry_the_release_and_the_no_pooling_notice():
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL))
+    assert "chembl_37" in text
+    assert "not averaged" in text or "not pooled" in text
+
+
+def test_card_lines_cover_all_three_isoforms():
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL))
+    for iso in PANEL.isoforms:
+        assert iso in text
+
+
+def test_card_lines_mark_recall_as_circular():
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL))
+    assert "training set" in text
+    assert "InChIKey" in text
+
+
+def test_card_lines_name_the_training_label_apart_from_the_measurements():
+    # 설계 §5a: assets/jak 의 pchembl 은 n_meas 개 측정을 합친 **집계 라벨**이고 증거 저장소의
+    # 측정 행은 그 재료다. 집계 라벨을 "측정값"이라고 부르면 카드가 더 강해 보인다.
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL))
+    assert "training label" in text
+    assert "n=" in text                      # 집계에 몇 개가 들어갔는지 함께 찍는다
+
+
+def test_card_lines_never_claim_accuracy():
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL)).lower()
+    for banned in ("confirms", "validates", "accuracy", "agrees with the prediction"):
+        assert banned not in text
+
+
+def test_recall_rows_say_which_isoform_they_belong_to():
+    # 렌더된 카드를 읽다 발견: 회상 블록이 세 아이소폼의 행을 라벨 없이 이어 붙이면
+    # `Kd = 152 nM`이 JAK1인지 JAK3인지 알 수 없다. G17은 추적 가능성을 요구한다.
+    lines = evidence.evidence_card_lines(TRAIN_SMI, PANEL)
+    head = lines[:lines.index("")]           # 회상 블록 (첫 빈 줄 전까지)
+    for iso in PANEL.isoforms:
+        assert any(line.strip().startswith(f"{iso}:") for line in head), \
+            f"{iso} rows are not labelled inside the recall block"

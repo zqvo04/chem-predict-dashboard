@@ -284,3 +284,76 @@ def recall(smiles: str, panel: PanelSpec) -> Recall | None:
         return None
     return Recall(inchikey=key, isoforms=tuple(in_training), measurements=rows,
                   totals=totals, mirror_image_isoforms=tuple(mirrored))
+
+
+def evidence_card_lines(smiles: str, panel: PanelSpec,
+                        k: int = NEIGHBOUR_K) -> list[str]:
+    """The card as markdown lines — a pure function, so tests read it without Streamlit.
+
+    Order: what is known about this molecule itself, then one block per isoform, then
+    the footer that says where the rows came from and what was not done to them.
+    """
+    own = recall(smiles, panel)
+    lines: list[str] = []
+
+    if own is not None and own.isoforms:
+        lines.append(
+            f"**This molecule is in the training set** for {', '.join(own.isoforms)} — "
+            f"confirmed by InChIKey `{own.inchikey}`, not by fingerprint similarity.")
+        lines.append(
+            "The rows below are what the model was fitted on. That makes them "
+            "circular as support for its prediction, not independent of it.")
+        for isoform in own.isoforms:
+            # Labelled per isoform: concatenated, these rows read as one pooled set,
+            # and a Kd of 152 nM on JAK1 says nothing about JAK3.
+            lines.append(f"  {isoform}:")
+            lines.extend(_measurement_lines(own.measurements[isoform],
+                                            own.totals[isoform], indent="    "))
+        lines.append("")
+    if own is not None and own.mirror_image_isoforms:
+        lines.append(
+            f"**A training molecule has an identical fingerprint but a different "
+            f"InChIKey** for {', '.join(own.mirror_image_isoforms)}. The deployed "
+            f"fingerprint ignores stereochemistry, so this molecule is *not* in the "
+            f"training set even though its similarity reads 1.000.")
+        lines.append("")
+
+    exclude = own.inchikey if own is not None and own.isoforms else None
+    for isoform in panel.isoforms:
+        found = neighbours(smiles, isoform, panel, k=k, exclude_inchikey=exclude)
+        lines.append(f"**{isoform}** — nearest training molecules")
+        if found.unavailable is not None:
+            lines.append(f"  {found.unavailable}")
+            lines.append("")
+            continue
+        for rank, neighbour in enumerate(found.neighbours, start=1):
+            lines.append(
+                f"  #{rank}  Tanimoto {neighbour.similarity:.3f}  `{neighbour.inchikey}`  "
+                f"training label {neighbour.train_pchembl:.2f} (n={neighbour.n_meas})")
+            lines.extend(_measurement_lines(neighbour.measurements,
+                                            neighbour.total_measurements, indent="      "))
+        lines.append("")
+
+    lines.append(f"Looked up offline in the committed evidence store, release "
+                 f"{evidence_release(panel)} — not a live ChEMBL query.")
+    lines.append("Values of different assay types are not averaged together: each line "
+                 "is one measurement, as stored.")
+    lines.append("A neighbour's measured value is a fact about that molecule. It is not "
+                 "a check on this prediction, and no agreement between them is claimed "
+                 "here.")
+    return lines
+
+
+def _measurement_lines(rows: tuple[Measurement, ...], total: int,
+                       indent: str) -> list[str]:
+    if not rows:
+        return [f"{indent}no activity row for this target"]
+    lines = [
+        f"{indent}{m.standard_type}  {format_value(m)}  ({format_pchembl(m)})  "
+        f"assay {m.assay_type or '(type not reported)'} {m.assay_chembl_id}  "
+        f"{m.document_chembl_id or '(no document)'}  {format_year(m)}"
+        for m in rows]
+    if total > len(rows):
+        lines.append(f"{indent}showing {len(rows)} of {total} measurements on this "
+                     f"target, newest first")
+    return lines

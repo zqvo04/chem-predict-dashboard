@@ -43,6 +43,16 @@ st.set_page_config(page_title="chem-predict — selectivity screening",
 # Theme
 # --------------------------------------------------------------------------- #
 @st.cache_data(show_spinner=False)
+def _evidence_card(smiles: str, panel_name: str) -> list[str]:
+    """The evidence card's lines. Keyed by panel *name*: PanelSpec holds Paths, which
+    Streamlit's hasher has no reason to treat as stable cache keys. The assets are
+    immutable, so there is no TTL."""
+    from src.evidence import evidence_card_lines
+    from src.panels import get_panel
+    return evidence_card_lines(smiles, get_panel(panel_name))
+
+
+@st.cache_data(show_spinner=False)
 def _stylesheet() -> str:
     return "\n".join((_ASSETS / name).read_text(encoding="utf-8")
                      for name in ("tokens.css", "app.css"))
@@ -881,6 +891,15 @@ def render_single(query: str) -> None:
         ).format({"pred pChEMBL": "{:.2f}", "Tanimoto NN": "{:.3f}"})
         st.dataframe(styled, width="stretch", hide_index=True)
         interval_disclosure(("isoform",))
+
+    # The matrix prints `Tanimoto NN 0.42` and stops there: which molecule that 0.42
+    # is, what it was measured at, in which assay and in which year are all in the
+    # committed assets and none of them reached the screen. The card is full width
+    # rather than inside the column above because ten traceability fields per row do
+    # not fit two thirds of one.
+    with st.expander("What supports this prediction — measured values of the nearest "
+                     "training molecules", expanded=False):
+        st.markdown("\n\n".join(_evidence_card(smiles, DEFAULT_PANEL.name)))
 
     section_head("Property axes (MPO)",
                  "Selectivity is not the only thing that disqualifies a molecule. These "
