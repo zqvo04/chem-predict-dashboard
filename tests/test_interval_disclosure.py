@@ -88,8 +88,90 @@ def test_readme_states_the_population_on_the_line_that_carries_the_figure():
     assert "2021" in row or "time" in row.lower(), row
 
 
-def test_docs_duplicate_matches_the_constant():
-    """Review Focus 2 — the documents' copy does not drift from the constants."""
+def test_the_key_figures_reach_validation():
+    """Not a drift check: VALIDATION paraphrases rather than copies, so there is no
+    string to compare. Review Focus 2 is unaddressed and ledgered as such."""
     v = (REPO / "docs/VALIDATION.md").read_text(encoding="utf-8")
     for fig in ("0.888", "0.905", "35.8"):
         assert fig in v, fig
+
+
+# --- fix pass, from the whole-branch review ------------------------------- #
+
+_NOMINAL = re.compile(r"90 ?%")
+
+
+def _app_lines():
+    return APP.splitlines()
+
+
+def test_every_scope_below_label_has_a_disclosure_below_it():
+    """Review finding 1 and 9: a label that promises a scope must be followed by
+    one. The shortlist table's only gap caption rendered *above* it, from a
+    lead_card guarded by `if not in_domain_rows.empty` -- so a shortlist with no
+    in-domain molecule and no row selected showed the promise and no scope at all."""
+    lines = _app_lines()
+    for i, line in enumerate(lines):
+        if "scope below" not in line:
+            continue
+        window = "\n".join(lines[i + 1:i + 41])
+        assert "interval_disclosure(" in window, f"app.py:{i + 1} promises a scope"
+
+
+def test_every_nominal_token_in_the_app_is_qualified_or_disclosed():
+    """Review finding 3: Review Focus 1 asked for a token scan and the enumeration
+    of three literals shipped instead, which an f-string renders straight past."""
+    lines = _app_lines()
+    for i, line in enumerate(lines):
+        if not _NOMINAL.search(line) or '"' not in line and "'" not in line:
+            continue
+        if line.lstrip().startswith("#"):
+            continue
+        if "nominal" in line or "scope below" in line:
+            continue
+        window = "\n".join(lines[i + 1:i + 41])
+        assert "interval_disclosure(" in window, f"app.py:{i + 1} is unqualified"
+
+
+def test_the_label_block_bound_is_scoped_to_what_was_measured():
+    """Review finding 2: §18g measures the label-block share on the sealed eval
+    fold. Saying it bounds "every figure here" sweeps in 0.888-0.905, which came
+    from the all-years split where the share was never measured -- the sibling-
+    population transfer CLAUDE.md §5 forbids."""
+    e = conformal.ISOFORM_EVIDENCE
+    assert "every figure here sits under that bound" not in e
+    assert "sealed" in e.split("label block")[1][:400]
+
+
+def test_the_low_band_figure_carries_its_seed_support():
+    """Review finding 5: 0.921 is the [0.00,0.35) scaled cell, and VALIDATION's
+    own honest-limits note says the two low-similarity buckets clear the
+    15-molecule floor in only 2 of 5 seeds -- fewer than the 0.889 it replaced."""
+    assert "2 of 5" in conformal.GAP_EVIDENCE
+    for path, token in (("README.md", "2 of 5"), ("docs/ROADMAP.md", "5개 시드 중 2개"),
+                        ("docs/PLAN.md", "5개 시드 중 2개")):
+        text = (REPO / path).read_text(encoding="utf-8")
+        row = next(l for l in text.splitlines() if "0.921" in l)
+        assert token in row, f"{path}: {row[:90]}"
+
+
+def test_gap_evidence_says_it_is_recomputed_rather_than_deployed():
+    """Review finding 6: evaluate_gap_coverage recalibrates per seed and the
+    committed file holds gap|alpha=0.1|seed=0 alone, so the gap interval has no
+    stronger provenance than the isoform one and must not read as if it does."""
+    assert "not the deployed" in conformal.GAP_EVIDENCE
+
+
+def test_the_per_bin_range_cites_its_actual_source():
+    """Review finding 10: the per-bin range comes from STATE §18d's table
+    (0.386-0.778), which the constant did not cite."""
+    e = conformal.ISOFORM_EVIDENCE
+    assert "§18d" in e.split("0.39-0.78")[1][:120]
+
+
+def test_readme_gap_row_names_its_population():
+    """Review finding 13: design §2's gap row requires the population, and the
+    cross-measured set's selection bias is the point of STATE §14."""
+    row = next(l for l in (REPO / "README.md").read_text(encoding="utf-8").splitlines()
+               if "0.896" in l)
+    assert "cross-measured" in row

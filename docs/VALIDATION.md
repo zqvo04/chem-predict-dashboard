@@ -185,7 +185,9 @@ nominal.
 > reconstruction across the time cut gives **0.54–0.69** marginally and **0.39–0.78**
 > by similarity bin (STATE §18b, §20b, §20d); those belong to the harness's own
 > interval, not to the deployed one (§18f). One label block moves isoform coverage by
-> 5–7 points and the exclusion rule is an open owner decision (§18g, §20f.9).
+> 5–7 points **on the sealed eval fold**, which is where that share was measured
+> (§18g, §20f.9); it was never measured on the all-years split that produced
+> 0.888–0.905, so that bound is quoted for the reconstruction's figures only.
 
 **Gate 5 passed, on a population with no time separation.** Empirical coverage
 0.888–0.905 sits inside the 88–92% tolerance band for a 90% target — and holds on
@@ -690,7 +692,9 @@ lowest-similarity band — and a wide, target-agnostic screen operates almost en
 in that band (**88.5 %** of gate survivors and **52 of 60** shortlisted molecules sit
 in the bottom two rows). Scaling the width by a fitted difficulty curve lifts that
 band — the lowest-similarity one, where the screen operates — from **0.460 to
-0.921**, while keeping marginal coverage on nominal. The scaled arm's own weakest
+0.921**, while keeping marginal coverage on nominal. That cell clears the
+15-molecule floor in only **2 of 5 seeds** (see *Honest limits* below), so it rests
+on fewer samples than the bucket it is read against. The scaled arm's own weakest
 bucket is **0.889**, and it is the **highest**-similarity band, not the lowest: read
 down the `scaled` column rather than across the arms. A bucket holding fewer than
 15 molecules is not reported, so "worst" means "worst reported".

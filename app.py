@@ -710,6 +710,7 @@ def render_funnel(panel_name: str = "jak") -> None:
                      "still on gap S, so read this as a veto, not a tie-breaker."),
         },
     )
+    interval_disclosure(("gap",))
 
     picked = list(event.selection.rows)
     section_head("Export a case",
@@ -879,6 +880,7 @@ def render_single(query: str) -> None:
             subset=["Tanimoto NN"],
         ).format({"pred pChEMBL": "{:.2f}", "Tanimoto NN": "{:.3f}"})
         st.dataframe(styled, width="stretch", hide_index=True)
+        interval_disclosure(("isoform",))
 
     section_head("Property axes (MPO)",
                  "Selectivity is not the only thing that disqualifies a molecule. These "

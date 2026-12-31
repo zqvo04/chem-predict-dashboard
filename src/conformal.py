@@ -69,10 +69,12 @@ ISOFORM_EVIDENCE = (
     "sealed fold at all, and scoring it on the non-overlapping remainder waits on "
     "the open budget decision in §20f.11. Reconstructing the same procedure on a "
     "clean split gives 0.54-0.69 across 2021-2025, and 0.39-0.78 by similarity bin "
-    "(STATE §18b, §20b, §20d) -- these are the harness reconstruction's figures, "
-    "not the deployed interval's (§18f). One label block moves isoform coverage by "
-    "5-7 points and the exclusion rule is an open owner decision (§18g, §20f.9), so "
-    "every figure here sits under that bound."
+    "(STATE §18d's table, with §18b, §20b, §20d) -- these are the harness "
+    "reconstruction's figures, not the deployed interval's (§18f). One label block "
+    "moves isoform coverage by 5-7 points on the sealed eval fold, which is where "
+    "that share was measured (§18g, §20f.9), and the exclusion rule is an open owner "
+    "decision; the share was never measured on the all-years split that produced "
+    "0.888-0.905, so the bound is quoted for the reconstruction's figures only."
 )
 
 GAP_CLAIM = (
@@ -81,12 +83,16 @@ GAP_CLAIM = (
 )
 
 GAP_EVIDENCE = (
-    "Verified: marginal 0.896, with the shipped scaled arm reading [0.00,0.35) "
+    "Verified: marginal 0.896 -- recomputed per seed by `conformal.evaluate_gap_coverage`, "
+    "not the deployed half-width either, since the committed file holds seed 0 alone. "
+    "The shipped scaled arm reads [0.00,0.35) "
     "0.921, [0.35,0.45) 1.000, [0.45,0.60) 0.938, [0.60,1.00] 0.889 (VALIDATION "
     "STEP 14). 0.889 is the numerically worst bin, not the least similar one: the "
     "low-similarity band where the wide screen actually operates reads 0.921. Bins "
     "holding fewer than 15 molecules are dropped, so \"worst\" means \"worst "
-    "reported\". Population: the scaffold test fold of the cross-measured set, "
+    "reported\" -- and the two low-similarity buckets clear that floor in only 2 of 5 "
+    "seeds, so 0.921 rests on fewer samples than the 0.889 above it. Population: the "
+    "scaffold test fold of the cross-measured set, "
     "smaller and differently selected than the isoform dataset (its selection bias "
     "is STATE §14). Prospectively it is unscored -- neither R1 nor R3-0 measured "
     "the gap."
