@@ -44,4 +44,27 @@ def test_every_evidence_figure_exists_in_a_committed_document():
 
 def test_evidence_carries_the_label_block_caveat():
     """Review Focus 3 — §18g's ±5-7 points bound every figure quoted here."""
-    assert "블록" in conformal.ISOFORM_EVIDENCE
+    assert "label block" in conformal.ISOFORM_EVIDENCE
+
+
+APP = (REPO / "app.py").read_text(encoding="utf-8")
+
+
+def test_no_bare_nominal_label_remains_in_the_app():
+    """Review Focus 1 — the known literals are all in a qualified form now."""
+    for bare in ('"90% CI"', '"gap 90% CI"', '"conformal 90%"'):
+        assert bare not in APP, bare
+
+
+def test_each_object_kind_gets_a_disclosure_call():
+    """Review Focus 1 and 5 — the alpha-rendered surfaces are included too."""
+    for call in ('interval_disclosure(("gap",))',
+                 'interval_disclosure(("isoform",))',
+                 'interval_disclosure(("isoform", "gap"))'):
+        assert call in APP, call
+
+
+def test_app_carries_no_reconstruction_figures():
+    """Anti-goal 1's tripwire. Not a proof -- a string test cannot catch framing."""
+    for fig in ("0.54", "0.69", "0.39", "0.78"):
+        assert fig not in APP, fig

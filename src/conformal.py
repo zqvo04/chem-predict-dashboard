@@ -49,36 +49,43 @@ DEFAULT_ALPHA = 0.10          # 90% nominal coverage
 # populations and the script that produced them, and is what the documents duplicate.
 
 ISOFORM_CLAIM = (
-    "이 90 %는 **시간을 분리하지 않은 분할**에서 검증됐습니다 — 보정에 채점 대상 연도가 "
-    "포함돼 있습니다. 새 화학에서도 유지되는지는 이 구간에 대해 측정된 적이 없습니다."
+    "This 90 % interval was verified on a split with no time separation: its "
+    "calibration includes the same years it is scored against. Whether it holds on "
+    "newer chemistry has never been measured for this interval."
 )
 
 ISOFORM_EVIDENCE = (
-    "검증된 값은 주변부 0.888–0.905이고, `conformal.evaluate_coverage`가 시드 0–4에서 "
-    "**다시 계산한** 값이지 배포 반폭의 값이 아니다. 모집단은 2021–2025를 포함한 **전 연도** "
-    "데이터셋의 스캐폴드 분할이라 시간 분리가 없다(보정 경로에 연도 필터가 없다); cal⊥test는 "
-    "`scaffold_split` 구조상 성립한다. 배포 반폭의 보정셋은 봉인 eval fold와 35.8 %"
-    "(1,358/3,797) 겹치므로(STATE §18a) **봉인 fold 전체로는 채점할 수 없고**, 겹치지 않는 나머지"
-    "에서의 채점은 §20f.11의 열린 예산 결정을 기다린다. 같은 방법을 깨끗한 분할로 재구성하면 "
-    "2021–2025에서 0.54–0.69, 유사도 구간별로는 0.39–0.78이다(STATE §18b · §20b · §20d) — "
-    "**이것은 하니스 재구성의 수치이지 배포 구간의 수치가 아니다**(§18f). 라벨 블록 하나가 "
-    "아이소폼 커버리지를 ±5~7 포인트 움직이고 배제 규칙은 열린 오너 결정이므로(§18g · §20f.9), "
-    "위 수치 전부가 그 폭만큼의 상한 아래 있다."
+    "Verified: marginal 0.888-0.905, recomputed per seed (0-4) by "
+    "`conformal.evaluate_coverage` -- not the deployed half-width. Population: a "
+    "scaffold split of the full dataset, all years including 2021-2025, so there is "
+    "no time separation (the deployed calibration path carries no year filter); cal "
+    "and test are disjoint by `scaffold_split`'s construction. The deployed "
+    "half-width's calibration set overlaps the sealed eval fold by 35.8 % "
+    "(1,358/3,797, STATE §18a), so the deployed interval cannot be scored on the "
+    "sealed fold at all, and scoring it on the non-overlapping remainder waits on "
+    "the open budget decision in §20f.11. Reconstructing the same procedure on a "
+    "clean split gives 0.54-0.69 across 2021-2025, and 0.39-0.78 by similarity bin "
+    "(STATE §18b, §20b, §20d) -- these are the harness reconstruction's figures, "
+    "not the deployed interval's (§18f). One label block moves isoform coverage by "
+    "5-7 points and the exclusion rule is an open owner decision (§18g, §20f.9), so "
+    "every figure here sits under that bound."
 )
 
 GAP_CLAIM = (
-    "gap 구간의 90 %는 **cross-measured 집합의 스캐폴드 분할**에서 검증됐습니다. 시간 컷을 "
-    "넘는 전향적 타당성은 한 번도 채점된 적이 없습니다."
+    "The gap interval's 90 % was verified on a scaffold split of the cross-measured "
+    "set. Its validity across the time cut has never been scored."
 )
 
 GAP_EVIDENCE = (
-    "검증된 값은 주변부 0.896이고, 출하되는 scaled arm의 구간별 값은 [0.00,0.35) 0.921 · "
-    "[0.35,0.45) 1.000 · [0.45,0.60) 0.938 · [0.60,1.00] 0.889이다(VALIDATION STEP 14). "
-    "0.889는 **숫자가 가장 낮은** 구간이지 유사도가 가장 낮은 구간이 아니다 — 와이드 스크린이 "
-    "실제로 도는 저유사도 대역은 0.921이다. n이 15 미만인 칸은 빠지므로 \"최악\"은 "
-    "\"보고된 것 중 최악\"이다. 모집단은 cross-measured 집합의 스캐폴드 test fold로, 아이소폼 "
-    "데이터셋보다 작고 다르게 선택됐다(선택 편향은 STATE §14). **전향적으로는 미채점이다** — "
-    "R1도 R3-0도 아이소폼만 쟀다."
+    "Verified: marginal 0.896, with the shipped scaled arm reading [0.00,0.35) "
+    "0.921, [0.35,0.45) 1.000, [0.45,0.60) 0.938, [0.60,1.00] 0.889 (VALIDATION "
+    "STEP 14). 0.889 is the numerically worst bin, not the least similar one: the "
+    "low-similarity band where the wide screen actually operates reads 0.921. Bins "
+    "holding fewer than 15 molecules are dropped, so \"worst\" means \"worst "
+    "reported\". Population: the scaffold test fold of the cross-measured set, "
+    "smaller and differently selected than the isoform dataset (its selection bias "
+    "is STATE §14). Prospectively it is unscored -- neither R1 nor R3-0 measured "
+    "the gap."
 )
 
 QUANTILES_FILE = "conformal_quantiles.json"
