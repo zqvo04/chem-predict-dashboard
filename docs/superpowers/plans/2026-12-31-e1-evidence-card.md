@@ -287,6 +287,19 @@ def test_mixed_standard_types_are_listed_not_averaged():
     assert len(rows) == min(total, evidence.MEASUREMENT_LIMIT)
 
 
+def test_no_rows_on_the_target_gives_the_empty_state():
+    # 학습 분자의 99.7 %가 자기 타깃에 행을 갖기 때문에 실제 데이터로는 거의 못 만든다.
+    # 조건 자체는 실재하므로(JAK1 16 / JAK2 37 / JAK3 21 분자) 조회를 비워서 재현한다.
+    import src.evidence as E
+    original = E.measurements
+    try:
+        E.measurements = lambda *a, **k: ((), 0)
+        ev = E.neighbours(TRAIN_SMI, "JAK1", PANEL)
+        assert ev.unavailable == E.UNAVAILABLE_NO_ROWS
+    finally:
+        E.measurements = original
+
+
 def test_truncation_reports_the_total():
     act = evidence._activity(PANEL)
     tid = PANEL.chembl_ids["JAK1"]
@@ -321,7 +334,7 @@ Expected: FAIL — `AttributeError: module 'src.evidence' has no attribute 'evid
 - [ ] **Step 4: 테스트가 통과하는지 확인한다**
 
 Run: `OMP_NUM_THREADS=1 python -m pytest tests/test_evidence_card.py -q`
-Expected: PASS (13 passed)
+Expected: PASS (14 passed)
 
 - [ ] **Step 5: 커밋**
 
@@ -458,6 +471,14 @@ def test_card_lines_mark_recall_as_circular():
     assert "InChIKey" in text
 
 
+def test_card_lines_name_the_training_label_apart_from_the_measurements():
+    # 설계 §5a: assets/jak 의 pchembl 은 n_meas 개 측정을 합친 **집계 라벨**이고 증거 저장소의
+    # 측정 행은 그 재료다. 집계 라벨을 "측정값"이라고 부르면 카드가 더 강해 보인다.
+    text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL))
+    assert "training label" in text
+    assert "n=" in text                      # 집계에 몇 개가 들어갔는지 함께 찍는다
+
+
 def test_card_lines_never_claim_accuracy():
     text = "\n".join(evidence.evidence_card_lines(TRAIN_SMI, PANEL)).lower()
     for banned in ("confirms", "validates", "accuracy", "agrees with the prediction"):
@@ -482,7 +503,7 @@ Expected: FAIL — `has no attribute 'evidence_card_lines'`
 - [ ] **Step 4: 테스트가 통과하는지 확인한다**
 
 Run: `OMP_NUM_THREADS=1 python -m pytest tests/test_evidence_card.py -q`
-Expected: PASS (21 passed)
+Expected: PASS (23 passed)
 
 - [ ] **Step 5: 커밋**
 
@@ -511,7 +532,7 @@ Expected: PASS
 - [ ] **Step 3: 스위트 전체**
 
 Run: `OMP_NUM_THREADS=1 python -m pytest -q -n 8`
-Expected: 444 + 21 = **465 passed · 1 skipped · 0 failed**
+Expected: 444 + 23 = **467 passed · 1 skipped · 0 failed**
 
 - [ ] **Step 4: 앱이 실제로 뜨는지 본다**
 
@@ -550,3 +571,21 @@ Run: `streamlit run app.py --server.headless true` 로 띄우고 학습 분자 �
 git add docs/PLAN.md docs/ROADMAP.md
 git commit -m "Record that the screen now reads the evidence store"
 ```
+
+---
+
+## 자체 점검 (계획 작성 뒤)
+
+사양 각 절을 Task에 대응시켜 훑었고 빈 곳 둘을 찾아 같은 문서에 메웠다.
+
+1. **`UNAVAILABLE_NO_ROWS`에 테스트가 없었다** — 상수는 §5c가 요구하는데 어떤 Task도 그 경로를
+   밟지 않았다. 실제 데이터로는 재현이 어려우므로(학습 분자의 99.7 %가 자기 타깃에 행을 갖는다)
+   조회를 비워 재현하는 테스트를 Task 2에 넣었다. 조건 자체는 실재한다 — 16 / 37 / 21 분자.
+2. **집계 라벨과 측정 행의 구분에 테스트가 없었다** — 빌더 체크 결정 1(설계 §9)이 화면에
+   드러나는지 아무도 확인하지 않았다. Task 4에 넣었다.
+
+타입 일관성: `Neighbour.measurements`가 Task 1에서 전방 참조로 선언되고 Task 2가 `Measurement`를
+정의한다 — 의도된 순서이고 Task 1의 Interfaces가 그렇게 적는다. `evidence.panel_data` ·
+`evidence._activity`는 각각 Task 1 · Task 2의 구현 메모가 만든다.
+
+테스트 수: 5 (T1) + 9 (T2) + 4 (T3) + 5 (T4) = 23.
