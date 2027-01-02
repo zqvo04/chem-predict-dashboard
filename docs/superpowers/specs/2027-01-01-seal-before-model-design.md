@@ -37,8 +37,15 @@ L2는 그 한 문장을 코드로 옮긴다. 봉인이 커밋돼 있지 않은 �
 
 ## 제약
 
-- 봉인 경로는 `panel.data_bundled / "sealed_negatives.parquet"` — `load_sealed_negatives`가
-  이미 쓰는 그 경로이고, 두 곳이 갈라지면 안 된다.
+- 봉인 파일 이름은 `sealed_negatives.parquet`, `load_sealed_negatives`가 읽는 그 파일이다.
+
+  **2027-01-02 수정 (범위 변경):** 가드가 보는 경로를 `panel.data_bundled`에서
+  **저장소 자신의 트리**(`src/panels.py:31`의 `_ROOT`와 같은 위치)의
+  `assets/<panel.name>/sealed_negatives.parquet`로 바꿨다. 계획을 쓰며 발견한 것:
+  `tests/test_isoform_regressor.py`의 네 테스트가 `dataclasses.replace(JAK, root=tmp_path)`
+  패널로 `train_and_cache`를 부르고(63 · 72 · 87 · 108행), 그 tmp 트리에는 봉인이 없어서
+  `panel.root`를 키로 잡으면 전부 거부당한다. 바뀐 키가 G13①에도 더 충실하다 — 게이트는
+  *타깃*이 봉인됐는지를 묻는 것이지 어떤 디렉터리를 가리키고 있는지를 묻는 것이 아니다.
 - 이 봉인을 쓰는 스크립트는 `scripts/funnel_falsification_audit.py`다.
   (`src/data/overlap.py:74-77`은 `seal_measured_negatives.py`로 잘못 적고 있다 — 기존 코드라
   이번에 손대지 않고 기록만 한다.)
